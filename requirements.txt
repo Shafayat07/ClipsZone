@@ -5,5 +5,6 @@ python-multipart>=0.0.9
 numpy>=1.26
 opencv-python-headless>=4.9,<5   # 4.x ships the Haar face cascades used for auto-reframe
 faster-whisper>=1.1
-anthropic>=2.20
+anthropic>=2.20        # optional: only for the paid Claude judge
 pytest>=8
+# cairosvg   # optional, only for re-rendering emoji with tools/fetch_emoji.py (already bundled)

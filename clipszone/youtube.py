@@ -120,6 +120,43 @@ def download_video(url: str, out_dir: pathlib.Path, progress: Progress | None = 
     return files[0]
 
 
+def download_audio(url: str, out_dir: pathlib.Path, progress: Progress | None = None) -> pathlib.Path:
+    """Audio only (~60 MB per hour) - enough to analyse a long stream before downloading video."""
+    def hook(d):
+        if progress and d.get("status") == "downloading":
+            progress(f"Downloading audio {(d.get('_percent_str') or '').strip()}")
+
+    opts = {"format": "ba[ext=m4a]/ba/b", "outtmpl": str(out_dir / "audio.%(ext)s"),
+            "progress_hooks": [hook]}
+    with _ydl(**opts) as ydl:
+        ydl.download([url])
+    files = [f for f in out_dir.glob("audio.*") if f.suffix not in (".part", ".ytdl")]
+    if not files:
+        raise RuntimeError("Audio download failed")
+    return files[0]
+
+
+def download_section(url: str, out: pathlib.Path, start: float, end: float) -> pathlib.Path:
+    """Download only [start, end] seconds of the video (cut exactly at `start`)."""
+    from yt_dlp.utils import download_range_func
+
+    h = config.MAX_SOURCE_HEIGHT
+    stem = out.with_suffix("")
+    opts = {
+        "format": f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b",
+        "merge_output_format": "mp4",
+        "outtmpl": str(stem) + ".%(ext)s",
+        "download_ranges": download_range_func(None, [(max(0.0, start), end)]),
+        "force_keyframes_at_cuts": True,
+    }
+    with _ydl(**opts) as ydl:
+        ydl.download([url])
+    files = [f for f in out.parent.glob(stem.name + ".*") if f.suffix in (".mp4", ".mkv", ".webm")]
+    if not files:
+        raise RuntimeError("Section download failed")
+    return files[0]
+
+
 def download_live_chat(url: str, out_dir: pathlib.Path) -> pathlib.Path | None:
     opts = {"skip_download": True, "writesubtitles": True, "subtitleslangs": ["live_chat"],
             "outtmpl": str(out_dir / "chat.%(ext)s")}

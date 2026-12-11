@@ -42,10 +42,22 @@
       <div class="styles" id="styles"></div>
       <div class="row">
         <label>Clips per video <input id="n-clips" type="number" min="1" max="20" value="5"></label>
-        <label>AI judge (Claude)
-          <select id="use-llm"><option value="auto">auto</option><option value="on">on</option><option value="off">off</option></select>
+        <label>Judge
+          <select id="judge">
+            <option value="auto">Auto (free)</option>
+            <option value="local">Built-in rules (free)</option>
+            <option value="ollama">Local AI / Ollama (free)</option>
+            <option value="claude">Claude API (paid)</option>
+          </select>
         </label>
         <label>Language <input id="lang" placeholder="auto" size="5"></label>
+      </div>
+      <div class="row">
+        <label>Jump cuts <select id="o-jump"><option value="">style default</option><option value="true">on</option><option value="false">off</option></select></label>
+        <label>Emoji <select id="o-emoji"><option value="">style default</option><option value="true">on</option><option value="false">off</option></select></label>
+        <label>Censor swears <select id="o-censor"><option value="">off</option><option value="true">on (mask + bleep)</option></select></label>
+        <label>Music <select id="o-music"><option value="">style default</option><option value="none">none</option>
+          <option>phonk</option><option>funny</option><option>sad</option><option>epic</option><option>chill</option></select></label>
       </div>
     </div>
   </section>
@@ -81,6 +93,7 @@
 </main>
 
 <footer class="muted">
+  Everything runs on your computer for free; the Claude judge is optional and paid.
   Clip content you have the rights or permission to use. Add licensed music to <code>music/&lt;mood&gt;/</code> —
   or add a trending sound in the YouTube Shorts editor after upload.
 </footer>
@@ -96,7 +109,9 @@
       <div class="times muted"></div>
       <div class="actions">
         <a class="primary dl">Download</a>
-        <button class="ghost copy">Copy title</button>
+        <button class="ghost copy">Copy title + tags</button>
+        <a class="ghost srt">Subtitles .srt</a>
+        <a class="ghost txt">Upload text</a>
         <select class="restyle"></select>
         <button class="ghost rerender">Re-render</button>
       </div>

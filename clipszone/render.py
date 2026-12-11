@@ -1,5 +1,5 @@
-"""Render one vertical Short with ffmpeg: reframe, captions, hook, zoom punches,
-music bed with ducking, SFX, loudness normalisation (-14 LUFS, the Shorts norm)."""
+"""Render one vertical Short with ffmpeg: reframe, jump cuts, captions, colour emoji, hook,
+zoom punches, music bed with ducking, SFX, bleeps, loudness normalisation (-14 LUFS)."""
 from __future__ import annotations
 
 import pathlib
@@ -7,7 +7,7 @@ import random
 import subprocess
 
 from . import config
-from .reframe import Plan
+from .reframe import TOP_H, Plan
 from .sfx import ensure_sfx
 from .styles import Style
 
@@ -26,11 +26,16 @@ def pick_music(mood: str) -> pathlib.Path | None:
     return random.choice(tracks) if tracks else None
 
 
-def _video_chain(plan: Plan, W: int, H: int, top_h: int = 760) -> str:
-    if plan.layout == "split":
+def _between(ranges: list[tuple[float, float]]) -> str:
+    return "+".join(f"between(t\\,{a:.3f}\\,{b:.3f})" for a, b in ranges)
+
+
+def _video_chain(plan: Plan, W: int, H: int, src: str) -> str:
+    if plan.layout in ("split", "duo"):
+        top_h = TOP_H if plan.layout == "split" else H // 2
         cx, cy, cw, ch = plan.cam_rect
         gx, gy, gw, gh = plan.game_rect
-        return (f"[0:v]split=2[cam][game];"
+        return (f"[{src}]split=2[cam][game];"
                 f"[cam]crop={cw}:{ch}:{cx}:{cy},scale={W}:{top_h}:flags=lanczos,setsar=1[top];"
                 f"[game]crop={gw}:{gh}:{gx}:{gy},scale={W}:{H - top_h}:flags=lanczos,setsar=1[bot];"
                 f"[top][bot]vstack=inputs=2,"
@@ -38,16 +43,16 @@ def _video_chain(plan: Plan, W: int, H: int, top_h: int = 760) -> str:
     if plan.layout == "crop":
         crop_w = int(plan.src_h * W / H) // 2 * 2
         if crop_w > plan.src_w:                # vertical-ish source
-            return (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,"
+            return (f"[{src}]scale={W}:{H}:force_original_aspect_ratio=increase,"
                     f"crop={W}:{H},setsar=1[base]")
         segs = plan.crop_segments or [(0, 1e9, (plan.src_w - crop_w) // 2)]
         expr = str(segs[-1][2])
         for a, b, x in reversed(segs[:-1]):
             expr = f"if(lt(t\\,{b:.3f})\\,{x}\\,{expr})"
-        return (f"[0:v]crop={crop_w}:{plan.src_h}:x='{expr}':y=0,"
+        return (f"[{src}]crop={crop_w}:{plan.src_h}:x='{expr}':y=0,"
                 f"scale={W}:{H}:flags=lanczos,setsar=1[base]")
     # blur_fit
-    return (f"[0:v]split=2[bgs][fgs];"
+    return (f"[{src}]split=2[bgs][fgs];"
             f"[bgs]scale={W // 4}:{H // 4}:force_original_aspect_ratio=increase,crop={W // 4}:{H // 4},"
             f"gblur=sigma=12,eq=brightness=-0.12:saturation=1.25,scale={W}:{H}[bg];"
             f"[fgs]scale={W}:-2:flags=lanczos[fg];"
@@ -56,15 +61,33 @@ def _video_chain(plan: Plan, W: int, H: int, top_h: int = 760) -> str:
 
 def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, plan: Plan,
                 style: Style, ass_path: pathlib.Path | None, punch_times: list[float],
-                boom_time: float | None) -> pathlib.Path:
+                boom_time: float | None, keep: list[tuple[float, float]] | None = None,
+                overlays: list[dict] | None = None,
+                bleeps: list[tuple[float, float]] | None = None) -> pathlib.Path:
+    """start/end are times in `src`. `keep` (jump cuts) are clip-relative ranges to keep;
+    punch/boom/overlay/bleep times are in OUTPUT time (after jump cuts)."""
     W, H, FPS = config.OUT_W, config.OUT_H, config.OUT_FPS
-    dur = end - start
+    span = end - start
+    keep = [(max(0.0, a), min(span, b)) for a, b in (keep or []) if b - a > 0.05]
+    dur = sum(b - a for a, b in keep) if len(keep) > 1 else span
     sfx = ensure_sfx()
-    inputs = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src)]
-    fc = [_video_chain(plan, W, H)]
+    inputs = ["-ss", f"{start:.3f}", "-t", f"{span:.3f}", "-i", str(src)]
+    has_audio = _has_audio(src)
+    fc: list[str] = []
+
+    # Jump cuts: drop the silent pauses, then rebuild timestamps.
+    vsrc, asrc = "0:v", "0:a"
+    if len(keep) > 1:
+        sel = _between(keep)
+        fc.append(f"[0:v]fps={FPS},select='{sel}',setpts=N/({FPS}*TB)[vcut]")
+        vsrc = "vcut"
+        if has_audio:
+            fc.append(f"[0:a]aselect='{sel}',asetpts=N/SR/TB[acut]")
+            asrc = "acut"
+    fc.append(_video_chain(plan, W, H, vsrc))
     cur = "base"
 
-    # Hard punch-in zoom (8-12%) on the peak moments - the classic clipper "impact" zoom.
+    # Hard punch-in zoom (12%) on the peak moments - the classic clipper "impact" zoom.
     if style.zoom_punch and punch_times:
         en = "+".join(f"between(t\\,{t:.2f}\\,{t + 0.55:.2f})" for t in punch_times)
         zw, zh = int(W * 1.12) // 2 * 2, int(H * 1.12) // 2 * 2
@@ -77,6 +100,15 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                   f":fontsdir={_fesc(str(config.FONTS_DIR))}[subbed]")
         cur = "subbed"
 
+    idx = 1
+    for k, ov in enumerate(overlays or []):
+        inputs += ["-loop", "1", "-t", f"{dur:.3f}", "-i", ov["png"]]
+        fc.append(f"[{idx}:v]scale={ov['size']}:{ov['size']},format=rgba[em{k}];"
+                  f"[{cur}][em{k}]overlay={ov['x']}:{ov['y']}:"
+                  f"enable='between(t\\,{ov['start']:.3f}\\,{ov['end']:.3f})'[ov{k}]")
+        cur = f"ov{k}"
+        idx += 1
+
     if style.progress_bar:
         fc.append(f"color=c=0x{style.bar_color}:s={W}x10:r={FPS}:d={dur:.3f}[bar];"
                   f"[{cur}][bar]overlay=x='-w+w*t/{dur:.3f}':y={H - 10}:shortest=1[barred]")
@@ -84,20 +116,14 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     fc.append(f"[{cur}]fps={FPS},format=yuv420p[vout]")
 
     # ---- audio ----
-    has_audio = _has_audio(src)
-    idx = 1
     mix = []
+    music = pick_music(style.music_mood)
     if has_audio:
-        fc.append("[0:a]aresample=48000,highpass=f=70,"
-                  "acompressor=threshold=0.125:ratio=3:attack=10:release=200[voice0]")
-        music = pick_music(style.music_mood)
-        if music:
-            fc.append("[voice0]asplit=2[voice][sc]")
-        else:
-            fc.append("[voice0]anull[voice]")
+        mute = f",volume='if({_between(bleeps)}\\,0\\,1)':eval=frame" if bleeps else ""
+        fc.append(f"[{asrc}]aresample=48000,highpass=f=70,"
+                  f"acompressor=threshold=0.125:ratio=3:attack=10:release=200{mute}[voice0]")
+        fc.append("[voice0]asplit=2[voice][sc]" if music else "[voice0]anull[voice]")
         mix.append("[voice]")
-    else:
-        music = pick_music(style.music_mood)
     if music:
         inputs += ["-stream_loop", "-1", "-i", str(music)]
         chain = (f"[{idx}:a]aresample=48000,atrim=0:{dur:.3f},volume={style.music_db}dB,"
@@ -109,6 +135,10 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
             fc.append(chain + "[mus]")
         mix.append("[mus]")
         idx += 1
+    if bleeps and has_audio:
+        inputs += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "sine=frequency=1000:sample_rate=48000"]
+        fc.append(f"[{idx}:a]volume='if({_between(bleeps)}\\,0.35\\,0)':eval=frame[bleep]")
+        mix.append("[bleep]"); idx += 1
     if style.sfx_whoosh:
         inputs += ["-i", sfx["whoosh"]]
         fc.append(f"[{idx}:a]aresample=48000,volume=-9dB[wh]")

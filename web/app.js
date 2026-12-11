@@ -15,7 +15,7 @@ const fmtDur = s => {
 const fmtNum = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(0) + 'K' : (n || 0);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 
-let STYLES = [], style = 'streamer', selected = new Set(), openJob = null, videos = [];
+let STYLES = [], style = 'auto', selected = new Set(), openJob = null, videos = [];
 
 // ---------- tabs
 $$('.tab').forEach(t => t.onclick = () => {
@@ -23,8 +23,12 @@ $$('.tab').forEach(t => t.onclick = () => {
   $$('.panel').forEach(p => p.classList.toggle('active', p.id === 'f-' + t.dataset.tab));
 });
 
-const opts = () => ({style, n_clips: +$('#n-clips').value || 5, use_llm: $('#use-llm').value,
-                     language: $('#lang').value.trim() || null});
+const tri = v => v === '' ? null : v === 'true';
+const opts = () => ({style, n_clips: +$('#n-clips').value || 5, judge: $('#judge').value,
+                     language: $('#lang').value.trim() || null,
+                     jump_cuts: tri($('#o-jump').value), emoji: tri($('#o-emoji').value),
+                     censor: tri($('#o-censor').value),
+                     music: $('#o-music').value === 'none' ? '' : ($('#o-music').value || null)});
 
 // ---------- status + styles
 async function init() {
@@ -37,7 +41,9 @@ async function init() {
   });
   const st = await api('/api/status');
   const music = Object.entries(st.music).map(([k, v]) => `${k}:${v}`).join(' ');
-  $('#status').innerHTML = `<span class="pill ${st.llm ? 'on' : ''}" title="${esc(st.claude_model)}">AI judge ${st.llm ? 'on' : 'off'}</span>
+  $('#status').innerHTML = `<span class="pill on" title="built-in free judge">Free judge on</span>
+    <span class="pill ${st.ollama ? 'on' : ''}" title="${esc(st.ollama_model)}">Local AI ${st.ollama ? 'ready' : 'not running'}</span>
+    <span class="pill ${st.llm ? 'on' : ''}" title="${esc(st.claude_model)}">Claude ${st.llm ? 'signed in' : 'off'}</span>
     <span class="pill ${st.whisper !== 'off' ? 'on' : ''}">Whisper ${esc(st.whisper)}</span>
     <span class="pill" title="tracks per mood folder">music ${esc(music) || 'none'}</span>`;
   refreshJobs();
@@ -76,7 +82,7 @@ function renderVideos() {
 $('#pick-top').onclick = () => { selected = new Set(videos.slice(0, 3).map(v => v.url)); renderVideos(); };
 $('#clip-selected').onclick = async () => {
   const o = opts();
-  await post('/api/jobs/batch', {urls: [...selected], style: o.style, n_clips: o.n_clips, use_llm: o.use_llm});
+  await post('/api/jobs/batch', {urls: [...selected], ...o});
   selected.clear(); renderVideos(); refreshJobs();
 };
 
@@ -92,8 +98,9 @@ $('#f-video').onsubmit = async e => {
 $('#f-upload').onsubmit = async e => {
   e.preventDefault();
   const fd = new FormData(), o = opts();
-  fd.append('file', $('#file').files[0]); fd.append('style', o.style); fd.append('n_clips', o.n_clips);
-  fd.append('use_llm', o.use_llm); fd.append('language', o.language || '');
+  fd.append('file', $('#file').files[0]);
+  for (const [k, v] of Object.entries(o)) fd.append(k, v === null || v === undefined ? '' : v);
+  if (o.music === '') fd.set('music', 'none');
   const btn = $('button', e.target);
   btn.disabled = true; btn.textContent = 'Uploading…';
   try { await api('/api/upload', {method: 'POST', body: fd}); refreshJobs(); } catch (err) { alert(err.message); }
@@ -131,7 +138,8 @@ async function showJob(id, quiet) {
   const sig = id + j.status + j.clips.length + j.clips.map(c => c.version || 1).join();
   $('#job-view').classList.remove('hidden');
   $('#jv-title').textContent = j.video?.title || id;
-  $('#jv-meta').innerHTML = `${esc(j.video?.channel || '')} · ${fmtDur(j.video?.duration)} · style <b>${esc(j.options.style)}</b>
+  $('#jv-meta').innerHTML = `${esc(j.video?.channel || '')} · ${fmtDur(j.video?.duration)} · style <b>${esc(j.style_used || j.options.style)}</b>
+     · judge <b>${esc(j.judge || '-')}</b>
      · signals: ${(j.signals || []).map(esc).join(', ') || '—'} · ${esc(j.error || j.message)}`;
   drawCurve(j);
   if (quiet && sig === lastRendered) return;
@@ -153,10 +161,13 @@ function clipCard(tpl, id, c) {
   $('.title', el).value = c.title || '';
   $('.tags', el).innerHTML = (c.hashtags || []).map(h => `<span>${esc(h)}</span>`).join('');
   $('.reasons', el).innerHTML = Object.entries(c.reasons || {}).map(([k, x]) => `<span>${esc(k)} ${Math.round(x * 100)}%</span>`).join('')
-    + (c.ai_score != null ? `<span>AI ${Math.round(c.ai_score)}</span>` : '') + `<span>${esc(c.layout)}</span>`;
-  $('.times', el).textContent = `${fmtDur(c.start)} → ${fmtDur(c.end)} (${Math.round(c.length)}s)`;
+    + (c.ai_score != null ? `<span>judge ${Math.round(c.ai_score)}</span>` : '') + `<span>${esc(c.layout)}</span>`
+    + (c.jump_cuts ? `<span>${c.jump_cuts} jump cuts</span>` : '');
+  $('.times', el).textContent = `${fmtDur(c.start)} → ${fmtDur(c.end)} · ${Math.round(c.out_length || c.length)}s Short`;
   $('.dl', el).href = `/media/${id}/${c.file}?download=1`;
-  $('.copy', el).onclick = () => navigator.clipboard.writeText(`${$('.title', el).value} ${(c.hashtags || []).join(' ')}`);
+  $('.srt', el).href = `/media/${id}/${c.srt}?download=1`;
+  $('.txt', el).href = `/media/${id}/${c.txt}?download=1`;
+  $('.copy', el).onclick = () => navigator.clipboard.writeText(c.caption ? c.caption.replace(c.title, $('.title', el).value) : `${$('.title', el).value} ${(c.hashtags || []).join(' ')}`);
   $('.restyle', el).innerHTML = STYLES.map(s => `<option value="${s.key}" ${s.key === c.style ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
   $('.rerender', el).onclick = async e => {
     e.target.disabled = true; e.target.textContent = 'Rendering…';

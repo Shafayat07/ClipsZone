@@ -1,4 +1,4 @@
-"""The clipping pipeline: source -> signals -> best moments -> rendered Shorts."""
+"""The clipping pipeline: source -> signals -> best moments -> judged -> rendered Shorts."""
 from __future__ import annotations
 
 import json
@@ -13,9 +13,9 @@ from typing import Any
 
 import numpy as np
 
-from . import config, llm, youtube
-from .captions import build_ass
-from .reframe import plan as reframe_plan, probe
+from . import config, judge, llm, local_llm, youtube
+from .captions import bleep_ranges, build_ass, build_srt
+from .reframe import face_hint, plan as reframe_plan, probe
 from .render import render_clip, thumbnail
 from .scoring import Candidate, fuse, pick_clips
 from .signals import audio as audio_sig
@@ -28,7 +28,9 @@ from .styles import get_style
 
 log = logging.getLogger("clipszone")
 _lock = threading.Lock()
-WHISPER_FULL_MAX = 25 * 60     # transcribe whole video only if shorter than this
+WHISPER_FULL_MAX = 25 * 60     # transcribe the whole video only if shorter than this
+SMART_DOWNLOAD_MIN = 20 * 60   # longer YouTube videos: audio first, then only the clip sections
+SECTION_PAD = 10.0             # extra seconds downloaded around each clip (room for re-trims)
 
 
 # --------------------------------------------------------------------------- jobs
@@ -66,7 +68,7 @@ def list_jobs() -> list[dict]:
     for p in config.JOBS_DIR.glob("*/job.json"):
         try:
             jobs.append(json.loads(p.read_text(encoding="utf-8")))
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
     return sorted(jobs, key=lambda j: j["created"], reverse=True)
 
@@ -90,6 +92,13 @@ class Reporter:
         save_job(self.job)
 
 
+def style_overrides(opts: dict) -> dict:
+    o = {k: opts.get(k) for k in ("jump_cuts", "emoji", "censor") if opts.get(k) is not None}
+    if opts.get("music") is not None:
+        o["music_mood"] = opts["music"]
+    return o
+
+
 # ----------------------------------------------------------------------- pipeline
 def run_job(job: dict) -> dict:
     rep = Reporter(job)
@@ -110,16 +119,14 @@ def run_job(job: dict) -> dict:
 def _run(job: dict, rep: Reporter) -> None:
     d = job_dir(job["id"])
     opts = job["options"]
-    style = get_style(opts.get("style", "streamer"))
     n_clips = int(opts.get("n_clips", 5))
-    min_len = float(opts.get("min_len") or style.min_len)
-    max_len = float(opts.get("max_len") or style.max_len)
     language = opts.get("language") or None
     src = job["source"]
 
     info: dict[str, Any] = {}
     words: list[dict] = []
     chat_msgs: list = []
+    video: pathlib.Path | None = None
 
     # 1. Source ---------------------------------------------------------------
     if src["type"] == "youtube":
@@ -127,17 +134,23 @@ def _run(job: dict, rep: Reporter) -> None:
         rep("Reading video info, heatmap and comments", 0.02)
         try:
             info = youtube.fetch_info(url, with_comments=True)
-        except Exception as e:  # comments can fail - retry without
+        except Exception as e:  # noqa: BLE001
             rep(f"Comments unavailable ({e}); continuing", level="warn")
             info = youtube.fetch_info(url, with_comments=False)
         job["video"] = {"title": info.get("title", ""), "channel": info.get("channel", ""),
                         "duration": info.get("duration"), "id": info.get("id"),
-                        "views": info.get("view_count"), "was_live": info.get("was_live")}
+                        "views": info.get("view_count"), "was_live": info.get("was_live"),
+                        "url": url}
         save_job(job)
-        rep("Downloading video", 0.05)
-        video = youtube.download_video(url, d, progress=lambda m: rep(m, level="debug"))
+        smart = (info.get("duration") or 0) > SMART_DOWNLOAD_MIN
+        if smart:
+            rep("Long video: downloading audio first (video only for the chosen clips)", 0.05)
+            media = youtube.download_audio(url, d, progress=lambda m: rep(m, level="debug"))
+        else:
+            rep("Downloading video", 0.05)
+            video = media = youtube.download_video(url, d, progress=lambda m: rep(m, level="debug"))
         if info.get("was_live") or info.get("live_status") == "was_live":
-            rep("Downloading live chat replay", 0.25)
+            rep("Downloading live chat replay", 0.22)
             chat_path = youtube.download_live_chat(url, d)
             if chat_path:
                 chat_msgs = chat_sig.parse_live_chat(chat_path)
@@ -147,33 +160,49 @@ def _run(job: dict, rep: Reporter) -> None:
             words = youtube.parse_json3_words(cap)
             rep(f"YouTube captions: {len(words)} words")
     else:
-        video = pathlib.Path(src["path"])
+        video = media = pathlib.Path(src["path"])
         job["video"] = {"title": src.get("name", video.stem), "channel": "", "id": None}
 
-    meta = probe(video)
-    duration = meta["duration"]
+    duration = float(info.get("duration") or 0) or probe(media)["duration"] if video else \
+        float(info.get("duration") or 0)
     job["video"]["duration"] = duration
     n = int(duration)
 
     # 2. Audio ----------------------------------------------------------------
-    rep("Analysing audio energy (screams, laughter, hype)", 0.3)
-    samples = audio_sig.load_audio(video)
-    af = audio_sig.audio_features(samples)
-    del samples
+    rep("Analysing audio energy (screams, laughter, hype)", 0.28)
+    af = audio_sig.analyse_file(media)
+    n = max(n, len(af["excite"]))
+    np.save(d / "silence.npy", af["silence"])
 
     # 3. Transcript for the whole video (if short enough / no captions) --------
     whisper_ok = config.WHISPER_MODEL != "off"
     if not words and whisper_ok and duration <= WHISPER_FULL_MAX:
-        rep("Transcribing speech (Whisper)", 0.35)
+        rep("Transcribing speech (Whisper)", 0.33)
         try:
-            words = tr.transcribe(video, language=language)
+            words = tr.transcribe(media, language=language)
             rep(f"Transcript: {len(words)} words")
         except Exception as e:  # noqa: BLE001
             whisper_ok = False
             rep(f"Whisper unavailable ({type(e).__name__}): captions limited", level="warn")
 
-    # 4. Fuse signals -----------------------------------------------------------
-    rep("Finding the most engaging moments", 0.5)
+    # 4. Style (auto-detect from what the video is) -----------------------------
+    style_key = opts.get("style", "auto")
+    if style_key == "auto":
+        hint, cpm = None, None
+        if video is not None and duration > 30:
+            mid = max(0.0, duration / 2 - 45)
+            hint = face_hint(video, mid, min(90, duration))
+            cuts = detect_scenes(video, mid, min(mid + 180, duration))
+            cpm = len(cuts) / (min(180, duration) / 60)
+        style_key = judge.auto_style(info, bool(chat_msgs), words, duration, cpm, hint)
+        rep(f"Auto style: {style_key}" + (f" (faces: {hint})" if hint else ""))
+    style = get_style(style_key, style_overrides(opts))
+    job["style_used"] = style_key
+    min_len = float(opts.get("min_len") or style.min_len)
+    max_len = float(opts.get("max_len") or style.max_len)
+
+    # 5. Fuse signals -----------------------------------------------------------
+    rep("Finding the most engaging moments", 0.45)
     sigs = {
         "heatmap": heatmap_sig.heatmap_curve(info, n) if info else None,
         "chat": chat_sig.chat_curve(chat_msgs, n) if chat_msgs else None,
@@ -186,42 +215,62 @@ def _run(job: dict, rep: Reporter) -> None:
     np.save(d / "curve.npy", curve)
     job["curve"] = [round(float(x), 3) for x in curve[:: max(1, n // 400)]]
     spans = tr.sentences(words) if words else None
-    cands = pick_clips(curve, used, max(n_clips * 2, n_clips + 2), min_len, max_len,
+    cands = pick_clips(curve, used, max(n_clips * 2, n_clips + 3), min_len, max_len,
                        spans, af.get("silence"))
     if not cands:
         raise RuntimeError("No usable moments found")
     rep(f"Found {len(cands)} candidate moments using: {', '.join(used) or 'nothing'}")
 
-    # 5. Accurate words per candidate (Whisper on just the window) --------------
-    cand_words: list[list[dict]] = []
+    # 6. Accurate words per candidate (Whisper on just the window) --------------
     for i, c in enumerate(cands):
-        w = [x for x in words if c.start - 3 <= x["s"] <= c.end + 3]
-        if whisper_ok and (not w or src["type"] == "youtube"):
+        have = [x for x in words if c.start - 3 <= x["s"] <= c.end + 3]
+        if whisper_ok and (not have or src["type"] == "youtube"):
             try:
-                rep(f"Transcribing candidate {i + 1}/{len(cands)}", 0.55 + 0.1 * i / len(cands), "debug")
-                w = tr.transcribe(video, max(0, c.start - 3), min(duration, c.end + 3), language)
+                rep(f"Transcribing candidate {i + 1}/{len(cands)}", 0.5 + 0.15 * i / len(cands), "debug")
+                fresh = tr.transcribe(media, max(0, c.start - 3), min(duration, c.end + 3), language)
+                words = [w for w in words if not (c.start - 3 <= w["s"] <= c.end + 3)] + fresh
+                words.sort(key=lambda w: w["s"])
             except Exception as e:  # noqa: BLE001
                 whisper_ok = False
                 rep(f"Whisper unavailable ({type(e).__name__}); using YouTube captions", level="warn")
-        cand_words.append(w)
-    all_words = sorted({(x["s"], x["w"]): x for ws in cand_words for x in ws}.values(),
-                       key=lambda x: x["s"]) or words
 
-    # 6. AI judgement ----------------------------------------------------------
-    use_llm = opts.get("use_llm", config.USE_LLM)
-    if use_llm != "off" and all_words and llm.available():
-        rep("Claude is judging which moments will go viral", 0.68)
-        cands = llm.rerank(cands, all_words, job["video"].get("title", ""),
-                           job["video"].get("channel", ""), style.name, min_len)
+    # 7. Judge: free local rules, then optional local AI (Ollama) or paid Claude ----
+    rep("Judging which moments will go viral", 0.66)
     for c in cands:
-        llm.heuristic_text(c, all_words, job["video"].get("title", ""))
+        judge.tighten(c, words, min_len)
+    cands = judge.judge(cands, words, curve, af.get("silence"))
+    mode = opts.get("judge") or config.JUDGE
+    used_judge = "local"
+    if mode in ("auto", "ollama") and words and local_llm.available():
+        rep(f"Local AI ({config.OLLAMA_MODEL}) is reviewing the moments", 0.68)
+        cands = local_llm.rerank(cands, words, job["video"].get("title", ""),
+                                 job["video"].get("channel", ""), style.name, min_len)
+        used_judge = "ollama"
+    elif mode == "claude" and words and llm.available():
+        rep("Claude is reviewing the moments", 0.68)
+        cands = llm.rerank(cands, words, job["video"].get("title", ""),
+                           job["video"].get("channel", ""), style.name, min_len)
+        used_judge = "claude"
+    job["judge"] = used_judge
     cands = cands[:n_clips]
+    used_hooks: set[str] = set()
+    for c in cands:
+        judge.write_text(c, words, info, job["video"].get("title", ""), job["video"].get("url", ""),
+                         used_hooks)
 
-    # 7. Render ----------------------------------------------------------------
+    # 8. Render ----------------------------------------------------------------
     job["clips"] = []
     for i, c in enumerate(cands):
         rep(f"Rendering clip {i + 1}/{len(cands)} ({style.name})", 0.72 + 0.27 * i / len(cands))
-        clip = render_candidate(job, video, c, all_words, curve, i, style)
+        if video is not None:
+            clip_src, offset = video, 0.0
+        else:
+            rep(f"Downloading clip {i + 1} video section", level="debug")
+            a, b = max(0.0, c.start - SECTION_PAD), min(duration, c.end + SECTION_PAD)
+            clip_src = youtube.download_section(src["url"], d / f"section_{i + 1:02d}.mp4", a, b)
+            offset = a
+        win = [w for w in words if c.start - SECTION_PAD <= w["s"] <= c.end + SECTION_PAD]
+        clip = render_candidate(job, clip_src, offset, c, win, curve, af["silence"], i, style)
         job["clips"].append(clip)
         save_job(job)
 
@@ -234,68 +283,140 @@ def audio_sig_flux(af: dict) -> np.ndarray:
     return np.clip(f / med - 1.5, 0, 4)
 
 
-def render_candidate(job: dict, video: pathlib.Path, c: Candidate, words: list[dict],
-                     curve: np.ndarray, index: int, style) -> dict:
+# ------------------------------------------------------------------- rendering
+def quiet_frames(src: pathlib.Path, start: float, dur: float) -> np.ndarray:
+    """Per-100 ms 'is quiet' mask for a clip (relative to its own loudness)."""
+    x = audio_sig.load_audio(src, start, dur)
+    hop = audio_sig.SR // 10
+    n = len(x) // hop
+    if n == 0:
+        return np.zeros(0, bool)
+    db = 20 * np.log10(np.sqrt((x[: n * hop].reshape(n, hop) ** 2).mean(axis=1)) + 1e-6)
+    loud = np.percentile(db, 90)
+    return (db < loud - 18) | (db < -50)
+
+
+def jump_cut_ranges(rel_words: list[dict], dur: float, quiet: np.ndarray | None,
+                    min_gap: float = 0.6) -> list[tuple[float, float]]:
+    """Ranges to keep (clip-relative) after removing silent pauses between words.
+    `quiet` is a 10-per-second mask; pauses that are not quiet (laughs, action) are kept."""
+    if len(rel_words) < 4:
+        return [(0.0, dur)]
+    keep, cur = [], max(0.0, rel_words[0]["s"] - 0.25)
+    for a, b in zip(rel_words, rel_words[1:]):
+        gap_a, gap_b = a["e"] + 0.15, b["s"] - 0.12
+        if gap_b - gap_a < min_gap:
+            continue
+        if quiet is not None and quiet.size:
+            seg = quiet[int(gap_a * 10):int(np.ceil(gap_b * 10))]
+            if seg.size and seg.mean() < 0.85:
+                continue                 # something audible happens in the pause - keep it
+        keep.append((cur, gap_a))
+        cur = gap_b
+    keep.append((cur, min(dur, rel_words[-1]["e"] + 0.6)))
+    keep = [(a, b) for a, b in keep if b - a > 0.1]
+    return keep[:60] if keep else [(0.0, dur)]
+
+
+def map_time(t: float, keep: list[tuple[float, float]]) -> float | None:
+    """Clip-relative source time -> output time after jump cuts (None if cut out)."""
+    acc = 0.0
+    for a, b in keep:
+        if a <= t <= b:
+            return acc + t - a
+        acc += b - a
+    return None
+
+
+def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
+                     words: list[dict], curve: np.ndarray, silence: np.ndarray | None,
+                     index: int, style) -> dict:
     d = job_dir(job["id"])
     dur = c.end - c.start
-    scenes = detect_scenes(video, c.start, c.end)
-    rplan = reframe_plan(video, c.start, dur, style.layout, scenes)
-    rel_words = [{"w": w["w"], "s": w["s"] - c.start, "e": w["e"] - c.start}
-                 for w in words if c.start <= w["s"] < c.end - 0.05]
-    ass_path = None
-    if rel_words or c.hook:
-        ass_path = d / f"clip_{index + 1:02d}.ass"
-        ass_path.write_text(build_ass(style, rel_words, dur, c.hook), encoding="utf-8")
-    # punch-in moments: the peak + the next-highest local spike (not in the hook period)
+    ls, le = c.start - offset, c.end - offset            # times inside `src`
+    scenes = detect_scenes(src, ls, le)
+    rplan = reframe_plan(src, ls, dur, style.layout, scenes)
+    rel = [{"w": w["w"], "s": w["s"] - c.start, "e": w["e"] - c.start}
+           for w in words if c.start <= w["s"] < c.end - 0.05]
+
+    keep = [(0.0, dur)]
+    if style.jump_cuts and len(rel) >= 4:
+        keep = jump_cut_ranges(rel, dur, quiet_frames(src, ls, dur))
+    out_dur = sum(b - a for a, b in keep)
+    mapped = []
+    for w in rel:
+        s, e = map_time(w["s"], keep), map_time(min(w["e"], dur), keep)
+        if s is not None:
+            mapped.append({"w": w["w"], "s": s, "e": e if e is not None else s + 0.25})
+
+    # punch-ins on the peak + the next-highest spike (not during the hook)
     seg = curve[int(c.start):int(c.end)]
     punches: list[float] = []
     if seg.size:
-        order = np.argsort(seg)[::-1]
-        for k in order:
-            t = float(k)
-            if t < 2.5 or t > dur - 1:
+        for k in np.argsort(seg)[::-1]:
+            t = map_time(float(k), keep)
+            if t is None or t < 2.5 or t > out_dur - 1:
                 continue
             if all(abs(t - p) > 6 for p in punches):
                 punches.append(t)
             if len(punches) >= 2:
                 break
     boom = punches[0] if punches else None
-    out = d / f"clip_{index + 1:02d}.mp4"
-    render_clip(video, out, c.start, c.end, rplan, style, ass_path, punches, boom)
-    thumb = d / f"clip_{index + 1:02d}.jpg"
-    thumbnail(out, (boom or dur / 2), thumb)
-    (d / f"clip_{index + 1:02d}.words.json").write_text(json.dumps(rel_words), encoding="utf-8")
+
+    stem = f"clip_{index + 1:02d}"
+    ass_path, overlays = None, []
+    if mapped or c.hook:
+        ass_text, overlays = build_ass(style, mapped, out_dur, c.hook)
+        ass_path = d / f"{stem}.ass"
+        ass_path.write_text(ass_text, encoding="utf-8")
+    bleeps = bleep_ranges(mapped) if style.censor else []
+    out = d / f"{stem}.mp4"
+    render_clip(src, out, ls, le, rplan, style, ass_path, punches, boom,
+                keep=keep, overlays=overlays, bleeps=bleeps)
+    thumbnail(out, (boom or out_dur / 2), d / f"{stem}.jpg")
+
+    # exports: subtitles + upload text
+    (d / f"{stem}.srt").write_text(build_srt(mapped, censor=style.censor), encoding="utf-8")
+    (d / f"{stem}.txt").write_text(f"TITLE:\n{c.title}\n\nDESCRIPTION:\n{c.caption}\n",
+                                   encoding="utf-8")
+    (d / f"{stem}.words.json").write_text(json.dumps(words), encoding="utf-8")
     clip = c.to_dict()
-    clip.update({"index": index + 1, "file": out.name, "thumb": thumb.name, "layout": rplan.layout,
-                 "style": style.key, "transcript": " ".join(w["w"] for w in rel_words)[:1200],
-                 "source": str(video.name)})
+    clip.update({"index": index + 1, "file": out.name, "thumb": f"{stem}.jpg",
+                 "srt": f"{stem}.srt", "txt": f"{stem}.txt", "layout": rplan.layout,
+                 "style": style.key, "out_length": round(out_dur, 2),
+                 "jump_cuts": len(keep) - 1,
+                 "transcript": " ".join(w["w"] for w in rel)[:1200],
+                 "media": src.name, "offset": offset})
     return clip
 
 
 def rerender(job: dict, index: int, changes: dict) -> dict:
-    """Re-render one clip with a new hook / style / trim."""
+    """Re-render one clip with a new hook / title / style / trim."""
     d = job_dir(job["id"])
     clip = next(c for c in job["clips"] if c["index"] == index)
-    video = d / clip["source"] if (d / clip["source"]).exists() else pathlib.Path(job["source"].get("path", ""))
-    old_start = clip["start"]
-    words_rel = json.loads((d / f"clip_{index:02d}.words.json").read_text(encoding="utf-8"))
-    abs_words = [{"w": w["w"], "s": w["s"] + old_start, "e": w["e"] + old_start} for w in words_rel]
-    if "start" in changes or "end" in changes:   # need words outside the old window
-        try:
-            if config.WHISPER_MODEL != "off":
-                abs_words = tr.transcribe(video, float(changes.get("start", clip["start"])),
-                                          float(changes.get("end", clip["end"])))
-        except Exception:
-            pass
-    c = Candidate(float(changes.get("start", clip["start"])), float(changes.get("end", clip["end"])),
-                  float(clip["peak"]), float(clip["score"]), clip.get("reasons", {}),
+    src = d / clip.get("media", "")
+    if not src.exists():
+        src = pathlib.Path(job["source"].get("path", ""))
+    offset = float(clip.get("offset", 0.0))
+    words = json.loads((d / f"clip_{index:02d}.words.json").read_text(encoding="utf-8"))
+    media_len = probe(src)["duration"]
+    start = max(offset, float(changes.get("start", clip["start"])))
+    end = min(offset + media_len, float(changes.get("end", clip["end"])))
+    if end - start < 3:
+        raise ValueError("Clip too short")
+    c = Candidate(start, end, float(clip["peak"]), float(clip["score"]), clip.get("reasons", {}),
                   title=changes.get("title", clip.get("title", "")),
                   hook=changes.get("hook", clip.get("hook", "")),
-                  hashtags=clip.get("hashtags", []), category=clip.get("category", ""),
-                  ai_score=clip.get("ai_score"))
-    style = get_style(changes.get("style", clip.get("style", "streamer")))
+                  caption=clip.get("caption", ""), hashtags=clip.get("hashtags", []),
+                  category=clip.get("category", ""), ai_score=clip.get("ai_score"))
+    if "title" in changes:
+        c.caption = c.caption.replace(clip.get("title", ""), c.title, 1)
+    overrides = style_overrides({**job["options"], **changes})
+    style = get_style(changes.get("style", clip.get("style", "streamer")), overrides)
     curve = np.load(d / "curve.npy")
-    new = render_candidate(job, video, c, abs_words, curve, index - 1, style)
+    sil_p = d / "silence.npy"
+    silence = np.load(sil_p) if sil_p.exists() else None
+    new = render_candidate(job, src, offset, c, words, curve, silence, index - 1, style)
     new["version"] = clip.get("version", 1) + 1
     job["clips"] = [new if x["index"] == index else x for x in job["clips"]]
     save_job(job)

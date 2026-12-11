@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, llm, pipeline, youtube
+from . import config, llm, local_llm, pipeline, youtube
 from .styles import STYLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -26,21 +26,29 @@ class ChannelReq(BaseModel):
     limit: int = Field(24, ge=1, le=100)
 
 
+AUTO_STYLE = {"key": "auto", "name": "Auto (detect)",
+              "description": "Looks at the video (live chat, faces, talking, scene cuts, title) "
+                             "and picks the right edit style for each video automatically."}
+JUDGES = ("auto", "local", "ollama", "claude")
+
+
 class JobReq(BaseModel):
     url: str
-    style: str = "streamer"
+    style: str = "auto"
     n_clips: int = Field(5, ge=1, le=20)
     min_len: float | None = None
     max_len: float | None = None
-    use_llm: str = "auto"
+    judge: str = "auto"
     language: str | None = None
+    jump_cuts: bool | None = None
+    emoji: bool | None = None
+    censor: bool | None = None
+    music: str | None = None
 
 
-class BatchReq(BaseModel):
+class BatchReq(JobReq):
+    url: str = ""
     urls: list[str]
-    style: str = "streamer"
-    n_clips: int = Field(3, ge=1, le=20)
-    use_llm: str = "auto"
 
 
 class RerenderReq(BaseModel):
@@ -49,6 +57,9 @@ class RerenderReq(BaseModel):
     style: str | None = None
     start: float | None = None
     end: float | None = None
+    jump_cuts: bool | None = None
+    emoji: bool | None = None
+    censor: bool | None = None
 
 
 def _submit(job: dict) -> dict:
@@ -56,23 +67,30 @@ def _submit(job: dict) -> dict:
     return job
 
 
+OPTION_KEYS = ("style", "n_clips", "min_len", "max_len", "judge", "language", "jump_cuts",
+               "emoji", "censor", "music")
+
+
 def _opts(r) -> dict:
-    if r.style not in STYLES:
+    if r.style != "auto" and r.style not in STYLES:
         raise HTTPException(400, f"Unknown style {r.style}")
-    return {k: getattr(r, k, None) for k in ("style", "n_clips", "min_len", "max_len", "use_llm", "language")}
+    if r.judge not in JUDGES:
+        raise HTTPException(400, f"Unknown judge {r.judge}")
+    return {k: getattr(r, k, None) for k in OPTION_KEYS}
 
 
 @app.get("/api/status")
 def status():
-    return {"llm": llm.available(), "whisper": config.WHISPER_MODEL,
-            "claude_model": config.CLAUDE_MODEL,
+    return {"llm": llm.available(), "ollama": local_llm.available(),
+            "ollama_model": config.OLLAMA_MODEL, "judge": config.JUDGE,
+            "whisper": config.WHISPER_MODEL, "claude_model": config.CLAUDE_MODEL,
             "music": {d.name: len([p for p in d.glob("*") if p.is_file() and not p.name.startswith(".")])
                       for d in config.MUSIC_DIR.iterdir() if d.is_dir()}}
 
 
 @app.get("/api/styles")
 def styles():
-    return [s.to_dict() for s in STYLES.values()]
+    return [AUTO_STYLE] + [s.to_dict() for s in STYLES.values()]
 
 
 @app.post("/api/channel")
@@ -95,19 +113,21 @@ def create_job(req: JobReq):
 
 @app.post("/api/jobs/batch")
 def create_batch(req: BatchReq):
-    return [create_job(JobReq(url=u, style=req.style, n_clips=req.n_clips, use_llm=req.use_llm))
-            for u in req.urls[:20]]
+    base = req.model_dump(exclude={"urls", "url"})
+    return [create_job(JobReq(url=u, **base)) for u in req.urls[:20]]
 
 
 @app.post("/api/upload")
-def upload(file: UploadFile = File(...), style: str = Form("streamer"), n_clips: int = Form(5),
-           use_llm: str = Form("auto"), language: str = Form("")):
-    if style not in STYLES:
-        raise HTTPException(400, "Unknown style")
+def upload(file: UploadFile = File(...), style: str = Form("auto"), n_clips: int = Form(5),
+           judge: str = Form("auto"), language: str = Form(""), jump_cuts: str = Form(""),
+           emoji: str = Form(""), censor: str = Form(""), music: str = Form("")):
+    tri = lambda v: None if v == "" else v.lower() in ("1", "true", "on", "yes")  # noqa: E731
+    req = JobReq(url="", style=style, n_clips=n_clips, judge=judge, language=language or None,
+                 jump_cuts=tri(jump_cuts), emoji=tri(emoji), censor=tri(censor),
+                 music=music if music else None)
+    opts = _opts(req)
     name = re.sub(r"[^\w.\- ]", "_", pathlib.Path(file.filename or "video.mp4").name)
-    job = pipeline.new_job({"type": "file", "name": pathlib.Path(name).stem},
-                           {"style": style, "n_clips": n_clips, "use_llm": use_llm,
-                            "language": language or None})
+    job = pipeline.new_job({"type": "file", "name": pathlib.Path(name).stem}, opts)
     dest = pipeline.job_dir(job["id"]) / ("source" + (pathlib.Path(name).suffix or ".mp4"))
     with open(dest, "wb") as f:
         shutil.copyfileobj(file.file, f)
@@ -147,11 +167,13 @@ def rerender(job_id: str, index: int, req: RerenderReq):
         return pipeline.rerender(j, index, changes)
     except StopIteration:
         raise HTTPException(404, "Clip not found")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
 
 
 @app.get("/media/{job_id}/{name}")
 def media(job_id: str, name: str, download: int = 0):
-    if not re.fullmatch(r"[\w\-]+", job_id) or not re.fullmatch(r"clip_\d+\.(mp4|jpg)", name):
+    if not re.fullmatch(r"[\w\-]+", job_id) or not re.fullmatch(r"clip_\d+\.(mp4|jpg|srt|txt)", name):
         raise HTTPException(404)
     p = pipeline.job_dir(job_id) / name
     if not p.exists():
@@ -161,7 +183,7 @@ def media(job_id: str, name: str, download: int = 0):
         idx = int(re.search(r"\d+", name).group())
         clip = next((c for c in j.get("clips", []) if c["index"] == idx), {})
         title = re.sub(r"[^\w\- ]", "", clip.get("title") or name)[:60].strip() or "clip"
-        return FileResponse(p, filename=f"{title}.mp4")
+        return FileResponse(p, filename=f"{title}{p.suffix}")
     return FileResponse(p)
 
 

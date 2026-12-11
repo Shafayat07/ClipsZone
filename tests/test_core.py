@@ -64,7 +64,7 @@ def test_pick_clips_finds_spike_with_setup():
 
 def test_ass_captions_highlight_each_word():
     words = [{"w": w, "s": i * 0.5, "e": i * 0.5 + 0.4} for i, w in enumerate("this is so crazy".split())]
-    ass = captions.build_ass(STYLES["podcast"], words, 3.0, hook_text="Watch this")
+    ass, overlays = captions.build_ass(STYLES["podcast"], words, 3.0, hook_text="Watch this")
     dialogue = [l for l in ass.splitlines() if l.startswith("Dialogue")]
     assert len(dialogue) == 5                  # 4 words + hook
     assert "CRAZY" in ass and "WATCH THIS" in ass
@@ -103,7 +103,7 @@ def test_end_to_end_render(tmp_path, monkeypatch):
                    check=True)
     from clipszone import pipeline
     job = pipeline.new_job({"type": "file", "path": str(src), "name": "t"},
-                           {"style": "meme", "n_clips": 1, "use_llm": "off"})
+                           {"style": "meme", "n_clips": 1, "judge": "local"})
     job = pipeline.run_job(job)
     assert job["status"] == "done", job["error"]
     clip = job["clips"][0]

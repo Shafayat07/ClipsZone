@@ -1,0 +1,91 @@
+"""Clip from the command line - no browser needed.
+
+  python -m clipszone.cli https://www.youtube.com/@channel --videos 3 --clips 5
+  python -m clipszone.cli https://www.youtube.com/watch?v=XXXX --style streamer
+  python -m clipszone.cli my_video.mp4 --style podcast --censor
+
+Finished Shorts (+ .srt subtitles and upload text) are copied into ./clips/<video title>/.
+"""
+from __future__ import annotations
+
+import argparse
+import logging
+import pathlib
+import re
+import shutil
+import sys
+
+from . import pipeline, youtube
+from .styles import STYLES
+
+
+def _is_channel(s: str) -> bool:
+    return s.startswith("@") or bool(re.search(r"youtube\.com/(@|channel/|c/|user/)", s))
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="ClipsZone - make Shorts from a channel, video or file")
+    ap.add_argument("source", help="YouTube channel / video URL, @handle, or a local video file")
+    ap.add_argument("--style", default="auto", choices=["auto", *STYLES])
+    ap.add_argument("--clips", type=int, default=5, help="Shorts per video")
+    ap.add_argument("--videos", type=int, default=3, help="for channels: how many videos to clip")
+    ap.add_argument("--judge", default="auto", choices=["auto", "local", "ollama", "claude"])
+    ap.add_argument("--language", default=None, help="e.g. en, es, hi, bn (default: auto)")
+    ap.add_argument("--jump-cuts", dest="jump_cuts", action=argparse.BooleanOptionalAction, default=None)
+    ap.add_argument("--emoji", action=argparse.BooleanOptionalAction, default=None)
+    ap.add_argument("--censor", action=argparse.BooleanOptionalAction, default=None)
+    ap.add_argument("--music", default=None, help="music mood folder, or 'none'")
+    ap.add_argument("--min-len", type=float, default=None)
+    ap.add_argument("--max-len", type=float, default=None)
+    ap.add_argument("--out", type=pathlib.Path, default=pathlib.Path("clips"))
+    a = ap.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+
+    opts = {"style": a.style, "n_clips": a.clips, "judge": a.judge, "language": a.language,
+            "jump_cuts": a.jump_cuts, "emoji": a.emoji, "censor": a.censor,
+            "music": "" if a.music == "none" else a.music, "min_len": a.min_len,
+            "max_len": a.max_len}
+
+    sources: list[dict] = []
+    path = pathlib.Path(a.source)
+    if path.exists():
+        sources.append({"type": "file", "path": str(path.resolve()), "name": path.stem})
+    elif _is_channel(a.source):
+        vids = youtube.list_channel_videos(a.source, max(a.videos * 3, 12))
+        if not vids:
+            print("No long videos or streams found on that channel.")
+            return 1
+        print("Clipping:")
+        for v in vids[: a.videos]:
+            print(f"  - {v['title']}  ({v['views']:,} views)")
+            sources.append({"type": "youtube", "url": v["url"]})
+    elif youtube.is_youtube_url(a.source):
+        sources.append({"type": "youtube", "url": a.source})
+    else:
+        print(f"Not a file, channel or YouTube URL: {a.source}")
+        return 1
+
+    failed = 0
+    for src in sources:
+        job = pipeline.run_job(pipeline.new_job(src, dict(opts)))
+        if job["status"] != "done":
+            print(f"FAILED: {job['error']}")
+            failed += 1
+            continue
+        title = re.sub(r'[<>:"/\\|?*]+', "", job["video"].get("title") or job["id"])[:60].strip()
+        dest = a.out / (title or job["id"])
+        dest.mkdir(parents=True, exist_ok=True)
+        jd = pipeline.job_dir(job["id"])
+        for c in job["clips"]:
+            name = re.sub(r'[<>:"/\\|?*]+', "", c["title"])[:60].strip() or f"clip_{c['index']}"
+            base = f"{c['index']:02d} - {name}"
+            for key, ext in (("file", ".mp4"), ("srt", ".srt"), ("txt", ".txt")):
+                if c.get(key) and (jd / c[key]).exists():
+                    shutil.copy2(jd / c[key], dest / (base + ext))
+            print(f"  [{c['score']:5.1f}] {c['out_length']:5.1f}s  {c['title']}")
+        print(f"Saved {len(job['clips'])} Shorts to {dest.resolve()}\n")
+    return 1 if failed == len(sources) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

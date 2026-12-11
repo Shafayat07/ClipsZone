@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 
 from . import config
+from . import textkit as tk
+from .emoji import emoji_png, find_emoji, strip_emoji
 from .styles import Style
 
 
@@ -50,9 +52,16 @@ def chunk_words(words: list[dict], n: int, max_gap: float = 0.6) -> list[list[di
     return chunks
 
 
+def _char_w(font: str) -> float:
+    """Average glyph width as a fraction of font size (good enough to keep text on screen)."""
+    return 0.46 if font in ("Anton", "Bebas Neue") else 0.66 if "Montserrat" in font else 0.6
+
+
 def build_ass(style: Style, words: list[dict], clip_len: float, hook_text: str = "",
-              width: int = config.OUT_W, height: int = config.OUT_H) -> str:
+              width: int = config.OUT_W, height: int = config.OUT_H) -> tuple[str, list[dict]]:
+    """ASS subtitle text + colour-emoji overlays [{png, start, end, x, y, size}]."""
     cs, hs = style.caption, style.hook
+    overlays: list[dict] = []
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}", f"PlayResY: {height}",
         "WrapStyle: 0", "ScaledBorderAndShadow: yes", "",
@@ -74,12 +83,32 @@ def build_ass(style: Style, words: list[dict], clip_len: float, hook_text: str =
 
     cx, cy = width // 2, int(height * cs.y)
     hl, nc, oc = _inline(cs.highlight), _inline(cs.color), _inline(cs.outline)
-    for chunk in chunk_words(words, cs.words_per_chunk):
-        texts = [_esc(_clean_word(w["w"], cs.uppercase)) for w in chunk]
+    cw = _char_w(cs.font)
+    chunks = chunk_words(words, cs.words_per_chunk)
+    for ci, chunk in enumerate(chunks):
+        raw = [w["w"] for w in chunk]
+        if style.censor:
+            raw = [tk.censor(w) for w in raw]
+        texts = [_esc(strip_emoji(_clean_word(w, cs.uppercase))) for w in raw]
         if not any(texts):
             continue
+        # keep long chunks on screen: shrink instead of overflowing / wrapping
+        est = sum(len(t) for t in texts) * cs.size * cw + (len(texts) - 1) * cs.size * 0.3
+        scale = 100 if est <= width * 0.88 or cs.words_per_chunk > 3 else max(55, int(width * 0.88 / est * 100))
         c_start = chunk[0]["s"]
         c_end = min(chunk[-1]["e"] + 0.12, clip_len)
+        if ci + 1 < len(chunks):                  # never two caption chunks on screen
+            c_end = min(c_end, chunks[ci + 1][0]["s"])
+        if style.emoji:
+            for w in chunk:
+                key = re.sub(r"[^\w']", "", w["w"].lower())
+                e = tk.EMOJI.get(key)
+                png = emoji_png(e) if e else None
+                if png:
+                    size = int(cs.size * 1.25)
+                    overlays.append({"png": str(png), "start": round(c_start, 3), "end": round(c_end, 3),
+                                     "x": cx - size // 2, "y": int(cy - cs.size * 0.62 - size), "size": size})
+                    break
         for i, w in enumerate(chunk):
             a = w["s"] if i else c_start
             b = chunk[i + 1]["s"] if i + 1 < len(chunk) else c_end
@@ -96,20 +125,49 @@ def build_ass(style: Style, words: list[dict], clip_len: float, hook_text: str =
                         parts.append(r"{\c" + hl + "}" + t + r"{\c" + nc + "}")
                 else:
                     parts.append(t)
-            anim = r"\fscx70\fscy70\t(0,90,\fscx106\fscy106)\t(90,150,\fscx100\fscy100)" \
-                if (cs.pop and i == 0) else ""
+            sc = lambda f: int(scale * f)  # noqa: E731
+            if cs.pop and i == 0:
+                anim = (rf"\fscx{sc(.7)}\fscy{sc(.7)}\t(0,90,\fscx{sc(1.06)}\fscy{sc(1.06)})"
+                        rf"\t(90,150,\fscx{scale}\fscy{scale})")
+            else:
+                anim = rf"\fscx{scale}\fscy{scale}" if scale != 100 else ""
             text = "{" + rf"\an5\pos({cx},{cy}){anim}" + "}" + " ".join(parts)
             lines.append(f"Dialogue: 1,{_ts(a)},{_ts(b)},Cap,,0,0,0,,{text}")
 
     if hs.enabled and hook_text:
-        ht = _esc(hook_text.upper() if hs.uppercase else hook_text)
-        ht = _wrap(ht, max(10, int(width * 0.86 / (hs.size * (0.45 if hs.font in ('Anton', 'Bebas Neue') else 0.62)))))
+        emojis = find_emoji(hook_text)
+        clean = strip_emoji(hook_text)
+        ht = _esc(clean.upper() if hs.uppercase else clean)
+        cpl = max(10, int(width * 0.86 / (hs.size * _char_w(hs.font))))
+        ht = _wrap(ht, cpl)
         end = clip_len if hs.duration <= 0 else min(hs.duration, clip_len)
         hy = int(height * hs.y)
         fade = r"\fad(120,200)" if hs.duration > 0 else r"\fad(150,0)"
         lines.append(f"Dialogue: 2,{_ts(0)},{_ts(end)},Hook,,0,0,0,,"
                      + "{" + rf"\an5\pos({width // 2},{hy}){fade}" + "}" + ht)
-    return "\n".join(lines) + "\n"
+        png = emoji_png(emojis[0]) if emojis else None
+        if png and ht:
+            n_lines = ht.count(r"\N") + 1
+            size = int(hs.size * 1.6)
+            overlays.append({"png": str(png), "start": 0.0, "end": round(end, 3),
+                             "x": width // 2 - size // 2,
+                             "y": int(hy + n_lines * hs.size * 0.62 + 24), "size": size})
+    return "\n".join(lines) + "\n", overlays
+
+
+def build_srt(words: list[dict], per_line: int = 7, censor: bool = False) -> str:
+    """Plain subtitles to upload alongside the video (YouTube 'Subtitles' tab)."""
+    out = []
+    for i, ch in enumerate(chunk_words(words, per_line, max_gap=0.9), 1):
+        a, b = ch[0]["s"], ch[-1]["e"]
+        f = lambda t: f"{int(t // 3600):02d}:{int(t % 3600 // 60):02d}:{int(t % 60):02d},{int(t * 1000 % 1000):03d}"  # noqa: E731
+        text = " ".join(tk.censor(w["w"]) if censor else w["w"] for w in ch)
+        out.append(f"{i}\n{f(a)} --> {f(b)}\n{text}\n")
+    return "\n".join(out)
+
+
+def bleep_ranges(words: list[dict]) -> list[tuple[float, float]]:
+    return [(w["s"], w["e"]) for w in words if tk.is_profane(w["w"])]
 
 
 def _wrap(text: str, width: int) -> str:

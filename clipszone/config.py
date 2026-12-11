@@ -19,9 +19,16 @@ STYLE_PROFILE = ROOT / "research" / "style_profile.json"
 WHISPER_MODEL = os.environ.get("CLIPSZONE_WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.environ.get("CLIPSZONE_WHISPER_DEVICE", "auto")
 
-# Optional AI re-ranking + titles with Claude (needs ANTHROPIC_API_KEY or `ant auth login`).
+# Who judges the candidate moments and writes hooks/titles:
+#   local  - built-in rules, free, offline (always available)
+#   ollama - free local AI through Ollama, if it is running (no API, no tokens)
+#   claude - Claude API (paid per use; only used when you choose it)
+#   auto   - ollama if it is running, otherwise local. Never the paid API.
+JUDGE = os.environ.get("CLIPSZONE_JUDGE", "auto")
+OLLAMA_URL = os.environ.get("CLIPSZONE_OLLAMA_URL", "http://127.0.0.1:11434")
+OLLAMA_MODEL = os.environ.get("CLIPSZONE_OLLAMA_MODEL", "qwen2.5:7b")
 CLAUDE_MODEL = os.environ.get("CLIPSZONE_CLAUDE_MODEL", "claude-opus-5-5")
-USE_LLM = os.environ.get("CLIPSZONE_USE_LLM", "auto")  # auto | on | off
+USE_LLM = os.environ.get("CLIPSZONE_USE_LLM", "auto")  # used by the claude judge only
 
 # yt-dlp cookies (e.g. CLIPSZONE_COOKIES_FROM_BROWSER=chrome) for age/bot-gated videos
 COOKIES_FROM_BROWSER = os.environ.get("CLIPSZONE_COOKIES_FROM_BROWSER", "")

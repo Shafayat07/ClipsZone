@@ -52,6 +52,9 @@ class Style:
     bar_color: str = "FF0050"
     min_len: float = 20.0
     max_len: float = 55.0
+    jump_cuts: bool = False        # remove silent pauses (> 0.6 s) inside the clip
+    emoji: bool = False            # auto emoji next to key words in captions
+    censor: bool = False           # mask swear words in captions + bleep the audio
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -80,14 +83,14 @@ _add(Style(
 _add(Style(
     key="podcast",
     name="Podcast / Talking Head (Hormozi style)",
-    description="Face-tracked 9:16 crop, 1-2 huge words at a time with green highlight, "
-                "fast pop animation, no music. The classic podcast-clip look.",
+    description="Face-tracked crop (two people get stacked top/bottom), 1-2 huge words with "
+                "green highlight, colour emoji, jump cuts remove pauses. The classic podcast look.",
     layout="crop",
     caption=CaptionStyle(font="Montserrat Black", size=128, highlight="2BFF5F",
                          words_per_chunk=2, y=0.66, outline_px=8),
     hook=HookStyle(font="Montserrat Black", size=74, duration=2.5),
     music_mood="", sfx_whoosh=True, sfx_boom=False, zoom_punch=True,
-    min_len=25, max_len=58,
+    min_len=25, max_len=58, jump_cuts=True, emoji=True,
 ))
 
 _add(Style(
@@ -118,14 +121,14 @@ _add(Style(
     hook=HookStyle(font="Luckiest Guy", size=82, color="FFFFFF", box="FF2D55",
                    duration=3.0),
     music_mood="funny", music_db=-26, sfx_whoosh=True, sfx_boom=True,
-    zoom_punch=True, min_len=12, max_len=40,
+    zoom_punch=True, min_len=12, max_len=40, emoji=True,
 ))
 
 _add(Style(
     key="edit",
     name="Hype Edit (phonk)",
-    description="Center crop, minimal captions, phonk bed, progress bar, punch-ins "
-                "- for clutch plays, sports and action scenes.",
+    description="Crop that follows the action, condensed captions, phonk bed, progress bar, "
+                "punch-ins - for clutch plays, sports and action scenes.",
     layout="crop",
     caption=CaptionStyle(font="Bebas Neue", size=136, highlight="FF2D55",
                          words_per_chunk=2, y=0.70, outline_px=5),
@@ -137,8 +140,14 @@ _add(Style(
 ))
 
 
-def get_style(key: str) -> Style:
-    return STYLES.get(key) or STYLES["streamer"]
+def get_style(key: str, overrides: dict | None = None) -> Style:
+    """A copy of a preset, with per-job option overrides (jump_cuts / emoji / censor / music)."""
+    import copy
+    s = copy.deepcopy(STYLES.get(key) or STYLES["streamer"])
+    for k, v in (overrides or {}).items():
+        if v is not None and hasattr(s, k):
+            setattr(s, k, v)
+    return s
 
 
 # Which measured niche (tools/analyze_channels.py) tunes which preset.
