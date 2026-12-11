@@ -1,0 +1,173 @@
+"""Everything that talks to YouTube, via yt-dlp.
+
+Engagement data we pull (the same signals human clippers look at):
+  * heatmap      - YouTube's "Most replayed" graph (strongest single signal)
+  * live_chat    - chat replay of past livestreams (chat explodes on funny moments)
+  * comments     - timestamps people quote in comments ("4:32 bro 💀")
+  * automatic captions (json3) - word-level timings, used when Whisper is off
+"""
+from __future__ import annotations
+
+import json
+import pathlib
+import re
+from typing import Any, Callable
+
+import yt_dlp
+
+from . import config
+
+Progress = Callable[[str], None]
+
+
+class _Quiet:
+    def debug(self, msg): pass
+    def info(self, msg): pass
+    def warning(self, msg): pass
+    def error(self, msg): pass
+
+
+def _ydl(**opts) -> yt_dlp.YoutubeDL:
+    base = {"quiet": True, "no_warnings": True, "logger": _Quiet(), "noprogress": True}
+    # YouTube sometimes asks to "confirm you're not a bot": reuse a logged-in browser session.
+    if config.COOKIES_FROM_BROWSER:
+        base["cookiesfrombrowser"] = (config.COOKIES_FROM_BROWSER,)
+    elif config.COOKIES_FILE:
+        base["cookiefile"] = config.COOKIES_FILE
+    base.update(opts)
+    return yt_dlp.YoutubeDL(base)
+
+
+def is_youtube_url(s: str) -> bool:
+    return bool(re.search(r"(youtube\.com|youtu\.be)", s or ""))
+
+
+def normalize_channel_url(url: str) -> str:
+    url = url.strip()
+    if url.startswith("@"):
+        url = "https://www.youtube.com/" + url
+    if not url.startswith("http"):
+        url = "https://www.youtube.com/@" + url.lstrip("@")
+    return re.sub(r"/(videos|streams|shorts|featured|live)/?$", "", url.rstrip("/"))
+
+
+def list_channel_videos(channel: str, limit: int = 30) -> list[dict[str, Any]]:
+    """Recent long-form videos + past livestreams of a channel, ranked by clip potential."""
+    base = normalize_channel_url(channel)
+    out: dict[str, dict] = {}
+    for tab in ("videos", "streams"):
+        try:
+            with _ydl(extract_flat="in_playlist", playlistend=limit) as ydl:
+                info = ydl.extract_info(f"{base}/{tab}", download=False)
+        except Exception:
+            continue
+        for e in (info or {}).get("entries") or []:
+            if not e or not e.get("id"):
+                continue
+            dur = e.get("duration") or 0
+            if dur and dur < 90:          # already a short
+                continue
+            out[e["id"]] = {
+                "id": e["id"],
+                "title": e.get("title") or "",
+                "duration": dur,
+                "views": e.get("view_count") or 0,
+                "is_stream": tab == "streams",
+                "thumbnail": f"https://i.ytimg.com/vi/{e['id']}/mqdefault.jpg",
+                "url": f"https://www.youtube.com/watch?v={e['id']}",
+                "channel": (info or {}).get("channel") or (info or {}).get("title") or "",
+            }
+    vids = list(out.values())
+    # Clip potential: views matter most, streams/longer videos contain more moments.
+    for v in vids:
+        length_bonus = min((v["duration"] or 600) / 3600, 3) + 1
+        v["potential"] = (v["views"] or 1) ** 0.5 * length_bonus * (1.3 if v["is_stream"] else 1)
+    vids.sort(key=lambda v: v["potential"], reverse=True)
+    return vids[:limit]
+
+
+def fetch_info(url: str, with_comments: bool = True, max_comments: int = 400) -> dict:
+    opts: dict[str, Any] = {"skip_download": True}
+    if with_comments:
+        opts.update(getcomments=True, extractor_args={
+            "youtube": {"max_comments": [str(max_comments), "all", "0", "0"],
+                        "comment_sort": ["top"]}})
+    with _ydl(**opts) as ydl:
+        info = ydl.extract_info(url, download=False)
+    return ydl.sanitize_info(info)
+
+
+def download_video(url: str, out_dir: pathlib.Path, progress: Progress | None = None) -> pathlib.Path:
+    h = config.MAX_SOURCE_HEIGHT
+
+    def hook(d):
+        if progress and d.get("status") == "downloading":
+            pct = (d.get("_percent_str") or "").strip()
+            progress(f"Downloading video {pct}")
+
+    opts = {
+        "format": f"bv*[height<={h}][ext=mp4]+ba[ext=m4a]/bv*[height<={h}]+ba/b[height<={h}]/b",
+        "merge_output_format": "mp4",
+        "outtmpl": str(out_dir / "source.%(ext)s"),
+        "progress_hooks": [hook],
+    }
+    with _ydl(**opts) as ydl:
+        ydl.download([url])
+    files = sorted(out_dir.glob("source.*"), key=lambda p: p.stat().st_size, reverse=True)
+    files = [f for f in files if f.suffix not in (".part", ".json", ".ytdl")]
+    if not files:
+        raise RuntimeError("Download failed")
+    return files[0]
+
+
+def download_live_chat(url: str, out_dir: pathlib.Path) -> pathlib.Path | None:
+    opts = {"skip_download": True, "writesubtitles": True, "subtitleslangs": ["live_chat"],
+            "outtmpl": str(out_dir / "chat.%(ext)s")}
+    try:
+        with _ydl(**opts) as ydl:
+            ydl.download([url])
+    except Exception:
+        return None
+    hits = list(out_dir.glob("chat*.live_chat.json"))
+    return hits[0] if hits else None
+
+
+def download_auto_captions(url: str, out_dir: pathlib.Path, lang: str = "en") -> pathlib.Path | None:
+    opts = {"skip_download": True, "writeautomaticsub": True, "writesubtitles": True,
+            "subtitleslangs": [lang, f"{lang}.*", f"{lang}-orig"], "subtitlesformat": "json3",
+            "outtmpl": str(out_dir / "captions.%(ext)s")}
+    try:
+        with _ydl(**opts) as ydl:
+            ydl.download([url])
+    except Exception:
+        return None
+    hits = sorted(out_dir.glob("captions*.json3"))
+    return hits[0] if hits else None
+
+
+def parse_json3_words(path: pathlib.Path) -> list[dict]:
+    """YouTube json3 auto-captions -> [{'w','s','e'}] with word timings."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    words: list[dict] = []
+    for ev in data.get("events", []):
+        t0 = ev.get("tStartMs")
+        segs = ev.get("segs")
+        if t0 is None or not segs:
+            continue
+        dur = ev.get("dDurationMs", 2000)
+        for i, sg in enumerate(segs):
+            text = (sg.get("utf8") or "").strip()
+            if not text or text == "\n":
+                continue
+            s = (t0 + sg.get("tOffsetMs", 0)) / 1000
+            words.append({"w": text, "s": s, "e": s + 0.4})
+        if words:
+            words[-1]["e"] = max(words[-1]["s"] + 0.2, (t0 + dur) / 1000)
+    words.sort(key=lambda w: w["s"])
+    for a, b in zip(words, words[1:]):
+        a["e"] = max(a["s"] + 0.08, min(a["e"], b["s"]))
+    return words
+
+
+def save_json(obj: Any, path: pathlib.Path) -> None:
+    path.write_text(json.dumps(obj, ensure_ascii=False), encoding="utf-8")

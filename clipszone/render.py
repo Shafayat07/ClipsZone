@@ -1,0 +1,153 @@
+"""Render one vertical Short with ffmpeg: reframe, captions, hook, zoom punches,
+music bed with ducking, SFX, loudness normalisation (-14 LUFS, the Shorts norm)."""
+from __future__ import annotations
+
+import pathlib
+import random
+import subprocess
+
+from . import config
+from .reframe import Plan
+from .sfx import ensure_sfx
+from .styles import Style
+
+AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".opus"}
+
+
+def _fesc(p: str) -> str:
+    return "'" + p.replace("\\", "/").replace("'", r"'\''").replace(":", r"\:") + "'"
+
+
+def pick_music(mood: str) -> pathlib.Path | None:
+    if not mood:
+        return None
+    d = config.MUSIC_DIR / mood
+    tracks = [p for p in d.glob("*") if p.suffix.lower() in AUDIO_EXT] if d.exists() else []
+    return random.choice(tracks) if tracks else None
+
+
+def _video_chain(plan: Plan, W: int, H: int, top_h: int = 760) -> str:
+    if plan.layout == "split":
+        cx, cy, cw, ch = plan.cam_rect
+        gx, gy, gw, gh = plan.game_rect
+        return (f"[0:v]split=2[cam][game];"
+                f"[cam]crop={cw}:{ch}:{cx}:{cy},scale={W}:{top_h}:flags=lanczos,setsar=1[top];"
+                f"[game]crop={gw}:{gh}:{gx}:{gy},scale={W}:{H - top_h}:flags=lanczos,setsar=1[bot];"
+                f"[top][bot]vstack=inputs=2,"
+                f"drawbox=x=0:y={top_h - 3}:w={W}:h=6:color=black@0.9:t=fill[base]")
+    if plan.layout == "crop":
+        crop_w = int(plan.src_h * W / H) // 2 * 2
+        if crop_w > plan.src_w:                # vertical-ish source
+            return (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,"
+                    f"crop={W}:{H},setsar=1[base]")
+        segs = plan.crop_segments or [(0, 1e9, (plan.src_w - crop_w) // 2)]
+        expr = str(segs[-1][2])
+        for a, b, x in reversed(segs[:-1]):
+            expr = f"if(lt(t\\,{b:.3f})\\,{x}\\,{expr})"
+        return (f"[0:v]crop={crop_w}:{plan.src_h}:x='{expr}':y=0,"
+                f"scale={W}:{H}:flags=lanczos,setsar=1[base]")
+    # blur_fit
+    return (f"[0:v]split=2[bgs][fgs];"
+            f"[bgs]scale={W // 4}:{H // 4}:force_original_aspect_ratio=increase,crop={W // 4}:{H // 4},"
+            f"gblur=sigma=12,eq=brightness=-0.12:saturation=1.25,scale={W}:{H}[bg];"
+            f"[fgs]scale={W}:-2:flags=lanczos[fg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[base]")
+
+
+def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, plan: Plan,
+                style: Style, ass_path: pathlib.Path | None, punch_times: list[float],
+                boom_time: float | None) -> pathlib.Path:
+    W, H, FPS = config.OUT_W, config.OUT_H, config.OUT_FPS
+    dur = end - start
+    sfx = ensure_sfx()
+    inputs = ["-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", str(src)]
+    fc = [_video_chain(plan, W, H)]
+    cur = "base"
+
+    # Hard punch-in zoom (8-12%) on the peak moments - the classic clipper "impact" zoom.
+    if style.zoom_punch and punch_times:
+        en = "+".join(f"between(t\\,{t:.2f}\\,{t + 0.55:.2f})" for t in punch_times)
+        zw, zh = int(W * 1.12) // 2 * 2, int(H * 1.12) // 2 * 2
+        fc.append(f"[{cur}]split=2[pa][pb];[pb]scale={zw}:{zh},crop={W}:{H}[pz];"
+                  f"[pa][pz]overlay=0:0:enable='{en}'[zoomed]")
+        cur = "zoomed"
+
+    if ass_path is not None:
+        fc.append(f"[{cur}]subtitles=filename={_fesc(str(ass_path))}"
+                  f":fontsdir={_fesc(str(config.FONTS_DIR))}[subbed]")
+        cur = "subbed"
+
+    if style.progress_bar:
+        fc.append(f"color=c=0x{style.bar_color}:s={W}x10:r={FPS}:d={dur:.3f}[bar];"
+                  f"[{cur}][bar]overlay=x='-w+w*t/{dur:.3f}':y={H - 10}:shortest=1[barred]")
+        cur = "barred"
+    fc.append(f"[{cur}]fps={FPS},format=yuv420p[vout]")
+
+    # ---- audio ----
+    has_audio = _has_audio(src)
+    idx = 1
+    mix = []
+    if has_audio:
+        fc.append("[0:a]aresample=48000,highpass=f=70,"
+                  "acompressor=threshold=0.125:ratio=3:attack=10:release=200[voice0]")
+        music = pick_music(style.music_mood)
+        if music:
+            fc.append("[voice0]asplit=2[voice][sc]")
+        else:
+            fc.append("[voice0]anull[voice]")
+        mix.append("[voice]")
+    else:
+        music = pick_music(style.music_mood)
+    if music:
+        inputs += ["-stream_loop", "-1", "-i", str(music)]
+        chain = (f"[{idx}:a]aresample=48000,atrim=0:{dur:.3f},volume={style.music_db}dB,"
+                 f"afade=t=in:d=0.4,afade=t=out:st={max(dur - 1.2, 0):.3f}:d=1.2")
+        if has_audio:
+            fc.append(chain + "[mraw]")
+            fc.append("[mraw][sc]sidechaincompress=threshold=0.03:ratio=6:attack=30:release=400[mus]")
+        else:
+            fc.append(chain + "[mus]")
+        mix.append("[mus]")
+        idx += 1
+    if style.sfx_whoosh:
+        inputs += ["-i", sfx["whoosh"]]
+        fc.append(f"[{idx}:a]aresample=48000,volume=-9dB[wh]")
+        mix.append("[wh]"); idx += 1
+    if style.sfx_boom and boom_time is not None and 0.3 < boom_time < dur - 0.3:
+        ms = int(boom_time * 1000)
+        inputs += ["-i", sfx["boom"]]
+        fc.append(f"[{idx}:a]aresample=48000,volume=-6dB,adelay={ms}|{ms}[bm]")
+        mix.append("[bm]"); idx += 1
+
+    if mix:
+        if len(mix) == 1:
+            fc.append(f"{mix[0]}apad,atrim=0:{dur:.3f}[amix]")
+        else:
+            fc.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0:duration=longest,"
+                      f"atrim=0:{dur:.3f}[amix]")
+        fc.append("[amix]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
+                  "aformat=channel_layouts=stereo[aout]")
+
+    cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", *inputs,
+           "-filter_complex", ";".join(fc), "-map", "[vout]"]
+    if mix:
+        cmd += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-profile:v", "high",
+            "-r", str(FPS), "-t", f"{dur:.3f}", "-movflags", "+faststart", str(out)]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError("ffmpeg failed:\n" + res.stderr[-3000:])
+    return out
+
+
+def thumbnail(video: pathlib.Path, t: float, out: pathlib.Path) -> None:
+    subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-ss", f"{max(t, 0):.2f}",
+                    "-i", str(video), "-frames:v", "1", "-vf", "scale=360:-2", "-q:v", "4",
+                    str(out)], capture_output=True)
+
+
+def _has_audio(path: pathlib.Path) -> bool:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
+                          "stream=index", "-of", "csv=p=0", str(path)],
+                         capture_output=True, text=True).stdout
+    return bool(out.strip())

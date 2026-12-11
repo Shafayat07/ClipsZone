@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ClipsZone — instant viral Shorts from any channel</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">▶</span> Clips<b>Zone</b></div>
+  <div id="status" class="status"></div>
+</header>
+
+<main>
+  <section class="hero">
+    <h1>Paste a channel. Get Shorts that hit.</h1>
+    <p>ClipsZone reads YouTube's <em>Most-replayed</em> graph, live-chat explosions, comment timestamps,
+       audio hype and the transcript to find the moments people actually rewatch — then edits them
+       the way top clipping channels do.</p>
+
+    <div class="tabs" role="tablist">
+      <button class="tab active" data-tab="channel">Channel</button>
+      <button class="tab" data-tab="video">Video / Stream</button>
+      <button class="tab" data-tab="upload">Upload file</button>
+    </div>
+
+    <form id="f-channel" class="panel active">
+      <input id="channel-url" placeholder="https://youtube.com/@channel  or  @handle" required>
+      <button class="primary">Find videos</button>
+    </form>
+    <form id="f-video" class="panel">
+      <input id="video-url" placeholder="https://youtube.com/watch?v=…  (video or past livestream)" required>
+      <button class="primary">Make clips</button>
+    </form>
+    <form id="f-upload" class="panel">
+      <input id="file" type="file" accept="video/*" required>
+      <button class="primary">Upload &amp; clip</button>
+    </form>
+
+    <div class="options">
+      <div class="styles" id="styles"></div>
+      <div class="row">
+        <label>Clips per video <input id="n-clips" type="number" min="1" max="20" value="5"></label>
+        <label>AI judge (Claude)
+          <select id="use-llm"><option value="auto">auto</option><option value="on">on</option><option value="off">off</option></select>
+        </label>
+        <label>Language <input id="lang" placeholder="auto" size="5"></label>
+      </div>
+    </div>
+  </section>
+
+  <section id="channel-results" class="hidden">
+    <div class="section-head">
+      <h2 id="channel-name">Videos</h2>
+      <div>
+        <button id="pick-top" class="ghost">Select top 3</button>
+        <button id="clip-selected" class="primary" disabled>Clip selected (0)</button>
+      </div>
+    </div>
+    <div id="videos" class="videos"></div>
+  </section>
+
+  <section>
+    <div class="section-head"><h2>Jobs</h2></div>
+    <div id="jobs" class="jobs"><p class="muted">No jobs yet.</p></div>
+  </section>
+
+  <section id="job-view" class="hidden">
+    <div class="section-head">
+      <div>
+        <h2 id="jv-title"></h2>
+        <div id="jv-meta" class="muted"></div>
+      </div>
+      <button id="jv-close" class="ghost">Close</button>
+    </div>
+    <canvas id="curve" height="70"></canvas>
+    <div class="legend muted">Engagement curve over the whole video — the highlighted areas are your clips.</div>
+    <div id="clips" class="clips"></div>
+  </section>
+</main>
+
+<footer class="muted">
+  Clip content you have the rights or permission to use. Add licensed music to <code>music/&lt;mood&gt;/</code> —
+  or add a trending sound in the YouTube Shorts editor after upload.
+</footer>
+<template id="clip-tpl">
+  <div class="clip">
+    <video controls preload="metadata" playsinline></video>
+    <div class="clip-body">
+      <div class="score"><span class="num"></span><span class="lbl">viral score</span><span class="cat"></span></div>
+      <label>Hook <input class="hook"></label>
+      <label>Title <input class="title"></label>
+      <div class="tags"></div>
+      <div class="reasons"></div>
+      <div class="times muted"></div>
+      <div class="actions">
+        <a class="primary dl">Download</a>
+        <button class="ghost copy">Copy title</button>
+        <select class="restyle"></select>
+        <button class="ghost rerender">Re-render</button>
+      </div>
+    </div>
+  </div>
+</template>
+<script src="/app.js"></script>
+</body>
+</html>
