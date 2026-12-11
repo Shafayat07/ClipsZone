@@ -6,7 +6,9 @@ Shorts in low resolution and measures:
 
   * clip length                     * cuts per second (editing pace)
   * loudness (LUFS)                 * layout: split-screen / blurred letterbox / full crop
-  * where captions sit on screen    * music used (YouTube's own music attribution)
+  * where captions sit on screen    * background music: detected from the audio (beat, tempo,
+                                      bass-heavy = phonk/trap style), plus song names credited
+                                      in the description or by YouTube
   * title patterns: length, CAPS, emoji, hashtags, "Part N", most common words
 
 Writes:
@@ -37,6 +39,7 @@ import numpy as np
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from clipszone.signals import music as music_detect  # noqa: E402
 from clipszone.signals.scenes import detect_scenes  # noqa: E402
 from clipszone.youtube import _ydl  # noqa: E402
 
@@ -53,6 +56,22 @@ NICHES = {
 }
 SHORTS_FILTER = "EgIYAQ%3D%3D"
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
+# Channels that post their own content are not clippers: skip them unless --include-official.
+OFFICIAL = re.compile(
+    r"^\W*(netflix|hbo|max|disney|pixar|marvel|dc|warner|universal|paramount|sony pictures|lionsgate|a24|"
+    r"prime video|amazon|hulu|peacock|apple tv|fox|nbc|cbs|abc|bbc|itv|cnn|espn|tnt|dazn|"
+    r"nba|nfl|mlb|nhl|ufc|wwe|fifa|uefa|premier league|laliga|bundesliga|serie a|"
+    r"movieclips|rotten tomatoes|imdb|ign|crunchyroll|funimation|toho)\b"
+    r"|\b(vevo|official)\b|\s-\s*topic$", re.I)
+# Studio-owned channels whose names look like clip channels.
+KNOWN_OFFICIAL = {"movieclips", "movieclips trailers", "movieclips classic trailers", "fandango", "fandangomovieclips",
+                  "netflix is a joke", "still watching netflix", "house of highlights", "nba on tnt", "espn fc"}
+# Creators named in the search queries: their own channels are the source, not clippers.
+CREATORS = re.compile(r"\b(kai cenat|ishowspeed|speed|xqc|adin ross|jynxzi|caseoh)\b", re.I)
+CLIPPER = re.compile(r"clip|moment|highlight|daily|best of|fan|edit|archive|vault|unofficial|"
+                     r"shorts|compilation|reacts?|tv\b", re.I)
+SONG_CREDIT = re.compile(r"(?im)^[^\S\n]*(?:[🎵🎶♪♫]+\s*(?:(?:music|song|sound|track|audio|bgm)\s*[:\-–]?\s*)?|"
+                         r"(?:music|song|sound|track|audio|bgm|beat)\s*(?:used|by|credit)?\s*[:\-–]\s*)(.{3,80})$")
 STOP = set("the a an and or of to in on for is it i you he she they we this that my your his her with "
            "at be was are when what how why so not no just from by as me his him".split())
 
@@ -70,7 +89,16 @@ def search(query: str, n: int) -> list[dict]:
     return [e for e in (info or {}).get("entries") or [] if e]
 
 
-def discover(n_channels: int, per_query: int) -> list[dict]:
+def is_official(name: str) -> bool:
+    """Brand/studio/league channels and the streamers' own channels are not clippers."""
+    if name.strip().lower() in KNOWN_OFFICIAL:
+        return True
+    if CLIPPER.search(name):
+        return False
+    return bool(OFFICIAL.search(name) or CREATORS.search(name))
+
+
+def discover(n_channels: int, per_query: int, include_official: bool = False) -> list[dict]:
     chans: dict[str, dict] = {}
     for niche, queries in NICHES.items():
         for q in queries:
@@ -85,7 +113,12 @@ def discover(n_channels: int, per_query: int) -> list[dict]:
                 c["niches"][niche] += 1
                 c["hits"] += 1
                 c["views"] += e.get("view_count") or 0
-    ranked = sorted(chans.values(), key=lambda c: (c["hits"], c["views"]), reverse=True)
+    ranked = [c for c in chans.values() if include_official or not is_official(c["name"] or "")]
+    skipped = len(chans) - len(ranked)
+    if skipped:
+        print(f"\nskipped {skipped} official / creator-owned channels (use --include-official to keep them)")
+    ranked.sort(key=lambda c: (c["hits"] * (2 if CLIPPER.search(c["name"] or "") else 1), c["views"]),
+                reverse=True)
     for c in ranked:
         c["niche"] = c["niches"].most_common(1)[0][0]
         c["niches"] = dict(c["niches"])
@@ -188,6 +221,8 @@ def measure_short(e: dict, tmp: pathlib.Path) -> dict | None:
             "cuts_per_sec": round(len(cuts) / dur, 3) if dur else None,
             "lufs": loudness_lufs(f),
             "track": info.get("track"), "artist": info.get("artist") or info.get("creator"),
+            "credited_songs": song_credits(info.get("description") or ""),
+            **{f"music_{k}" if k != "music" else k: v for k, v in music_detect.analyse_file(f).items()},
             "tags": info.get("tags") or [],
             "hashtags": re.findall(r"#\w+", (info.get("description") or "") + " " + info.get("title", "")),
             **frame_stats(f, dur),
@@ -195,6 +230,28 @@ def measure_short(e: dict, tmp: pathlib.Path) -> dict | None:
     finally:
         f.unlink(missing_ok=True)
     return res
+
+
+def song_credits(description: str) -> list[str]:
+    out = []
+    for m in SONG_CREDIT.finditer(description):
+        name = re.sub(r"https?://\S+|#\w+", "", m.group(1)).strip(" -–:|")
+        if len(name) >= 3 and not re.fullmatch(r"(?i)original (audio|sound|music).*|n/?a|none", name):
+            out.append(name)
+    return out[:3]
+
+
+def music_label(m: dict) -> str:
+    if m.get("track"):
+        return f"{m.get('artist') or '?'} - {m['track']}"
+    if m.get("music") is None:
+        return "?"
+    if not m.get("music"):
+        return "none"
+    if not m.get("music_beat"):
+        return "ambient/score"
+    kind = "bass-heavy" if m.get("music_bass_heavy") else "beat"
+    return f"{kind} {m.get('music_bpm')}bpm"
 
 
 # ----------------------------------------------------------------- report
@@ -209,6 +266,10 @@ def summarize(shorts: list[dict]) -> dict:
     titles = [s["title"] for s in shorts]
     words = collections.Counter(w for t in titles for w in re.findall(r"[a-z']+", t.lower()) if w not in STOP and len(w) > 2)
     music = collections.Counter(f"{s['artist']} - {s['track']}" for s in shorts if s.get("track"))
+    music.update(c for s in shorts if not s.get("track") for c in s.get("credited_songs", []))
+    heard = [s for s in shorts if s.get("music") is not None]
+    with_music = [s for s in heard if s.get("music")]
+    beats = [s for s in with_music if s.get("music_beat")]
     tags = collections.Counter(h.lower() for s in shorts for h in s.get("hashtags", []))
     layouts = collections.Counter(s.get("layout") for s in shorts if s.get("layout"))
     return {
@@ -220,6 +281,16 @@ def summarize(shorts: list[dict]) -> dict:
         "caption_y_median": pct([s.get("caption_y") for s in shorts], 50),
         "layouts": {k: round(v / len(shorts), 2) for k, v in layouts.items()},
         "music_attributed_share": round(sum(1 for s in shorts if s.get("track")) / len(shorts), 2),
+        "music_share": round(len(with_music) / len(heard), 2) if heard else None,
+        "music_beat_share": round(len(beats) / len(heard), 2) if heard else None,
+        "music_ambient_share": round((len(with_music) - len(beats)) / len(heard), 2) if heard else None,
+        "music_bass_heavy_share": round(sum(bool(s.get("music_bass_heavy")) for s in heard) / len(heard), 2)
+        if heard else None,
+        "music_bpm": {"p25": pct([s.get("music_bpm") for s in beats], 25),
+                      "median": pct([s.get("music_bpm") for s in beats], 50),
+                      "p75": pct([s.get("music_bpm") for s in beats], 75)},
+        "music_credited_share": round(sum(bool(s.get("track") or s.get("credited_songs")) for s in shorts)
+                                      / len(shorts), 2),
         "top_music": music.most_common(25),
         "title": {
             "avg_len": round(statistics.mean(len(t) for t in titles), 1),
@@ -232,6 +303,21 @@ def summarize(shorts: list[dict]) -> dict:
         },
         "top_hashtags": tags.most_common(20),
     }
+
+
+def _p(x) -> str:
+    return "?" if x is None else f"{int(round(x * 100))}%"
+
+
+def music_lines(s: dict) -> list[str]:
+    if s.get("music_share") is None:
+        return ["- Background music: not measured"]
+    bpm = s.get("music_bpm") or {}
+    return [f"- Background music (detected from audio): in {_p(s['music_share'])} of shorts - "
+            f"with a beat {_p(s['music_beat_share'])}, ambient/score {_p(s['music_ambient_share'])}, "
+            f"bass-heavy (phonk/trap) {_p(s['music_bass_heavy_share'])}",
+            f"- Music tempo: p25 {bpm.get('p25')} / median {bpm.get('median')} / p75 {bpm.get('p75')} BPM",
+            f"- Song named by YouTube or in the description: {_p(s.get('music_credited_share'))}"]
 
 
 def write_report(channels: list[dict], out: pathlib.Path) -> dict:
@@ -254,12 +340,14 @@ def write_report(channels: list[dict], out: pathlib.Path) -> dict:
                   f"- Loudness: {s['lufs_median']} LUFS (median)",
                   f"- Caption height: {s['caption_y_median']} of frame height (0 = top)",
                   f"- Layouts: {s['layouts']}",
-                  f"- Shorts with YouTube music attribution: {int(s['music_attributed_share'] * 100)}%",
+                  *music_lines(s),
                   f"- Titles: avg {s['title']['avg_len']} chars, emoji in {int(s['title']['emoji_share'] * 100)}%, "
                   f"'Part N' in {int(s['title']['part_n_share'] * 100)}%, questions {int(s['title']['question_share'] * 100)}%",
                   "- Top title words: " + ", ".join(w for w, _ in s["title"]["top_words"][:15]),
                   "- Top hashtags: " + ", ".join(h for h, _ in s["top_hashtags"][:12]),
-                  "- Most used music:"] + [f"  - {m} ({n})" for m, n in s["top_music"][:12]] + [""]
+                  "- Credited songs (YouTube or description):"]
+        lines += [f"  - {m} ({n})" for m, n in s["top_music"][:12]] or ["  - none found"]
+        lines += [""]
     lines += ["## Channels", ""] + [f"- [{c['name']}]({c['url']}) - {c['niche']}, "
                                     f"{len(c.get('shorts', []))} shorts measured" for c in channels]
     (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
@@ -273,6 +361,8 @@ def main() -> None:
     ap.add_argument("--per-query", type=int, default=60, help="search results per query")
     ap.add_argument("--seed", type=pathlib.Path, help="file with channel URLs (skips discovery)")
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "research")
+    ap.add_argument("--include-official", action="store_true",
+                    help="keep studio/league/brand channels and the streamers' own channels")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
 
@@ -280,7 +370,7 @@ def main() -> None:
         urls = [u.strip() for u in a.seed.read_text(encoding="utf-8").splitlines() if u.strip() and not u.startswith("#")]
         channels = [{"id": u, "name": u.rsplit("/", 1)[-1], "url": u, "niche": "custom"} for u in urls]
     else:
-        channels = discover(a.channels, a.per_query)
+        channels = discover(a.channels, a.per_query, a.include_official)
     print(f"\nAnalysing {len(channels)} channels\n")
     with tempfile.TemporaryDirectory() as td:
         tmp = pathlib.Path(td)
@@ -292,7 +382,7 @@ def main() -> None:
                 if m:
                     c["shorts"].append(m)
                     print(f"    {m['duration']:.0f}s cuts/s={m['cuts_per_sec']} {m.get('layout')} "
-                          f"music={m.get('track')}")
+                          f"music={music_label(m)}")
             write_report(channels[:i], a.out)   # save progress as we go
     print(f"\nReport: {a.out / 'report.md'}")
 

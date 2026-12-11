@@ -156,7 +156,7 @@ PROFILE_NICHE = {"streamer": "streamer", "meme": "streamer", "podcast": "podcast
 
 
 def apply_research_profile(path=None) -> list[str]:
-    """Tune clip lengths and caption height from research/style_profile.json, if present."""
+    """Tune clip lengths, caption height and music from research/style_profile.json, if present."""
     import json
     import pathlib
 
@@ -179,6 +179,12 @@ def apply_research_profile(path=None) -> list[str]:
             cy = prof.get("caption_y_median")
             if cy and 0.3 < cy < 0.85:
                 s.caption.y = float(cy)
+            # Music: drop the bed where most top clips run without one, add phonk where they use it.
+            share, bass = prof.get("music_share"), prof.get("music_bass_heavy_share")
+            if share is not None and share < 0.25:
+                s.music_mood = ""
+            elif bass is not None and bass >= 0.3 and not s.music_mood:
+                s.music_mood, s.music_db = "phonk", -20.0
             changed.append(key)
     return changed
 

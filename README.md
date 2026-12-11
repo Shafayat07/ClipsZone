@@ -164,11 +164,17 @@ python tools/analyze_channels.py --channels 100 --shorts 5
 
 It searches YouTube for the biggest Shorts clipping channels per niche (streamer, movie and
 series, podcast, anime, sports) and measures their top Shorts. It records length, cuts per
-second, LUFS, layout (split / blurred letterbox / crop), caption height, music attribution,
-and title and hashtag patterns. Output goes to `research/report.md` and
-`research/style_profile.json`. **ClipsZone reads `style_profile.json` at startup** and
-tunes each preset's clip length and caption position to match what the top channels do.
-Use `--seed channels.txt` to analyse your own list of channels instead.
+second, LUFS, layout (split / blurred letterbox / crop), caption height, background music,
+and title and hashtag patterns. YouTube doesn't show the song credit on most Shorts, so the
+music is detected from the audio itself: whether there is music at all, whether it has a beat
+or is ambient/score, its tempo, and whether it is bass-heavy (phonk/trap style). Song names
+are also read from descriptions ("Music: ...", "🎵 ..."). Output goes to `research/report.md`
+and `research/style_profile.json`. **ClipsZone reads `style_profile.json` at startup** and
+tunes each preset's clip length, caption position and music to match what the top channels do.
+
+Official channels (Netflix, NBA, Movieclips, the streamers' own channels and so on) are
+skipped because they aren't clippers; add `--include-official` to keep them. Use
+`--seed channels.txt` to analyse your own list of channels instead.
 
 ## How it works
 

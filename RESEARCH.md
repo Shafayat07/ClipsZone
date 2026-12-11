@@ -7,7 +7,8 @@ This is the playbook ClipsZone is built on. It has two layers:
 2. **Measured findings.** `tools/analyze_channels.py` finds about 100 of the biggest
    clipping channels (streamer, movie and series, podcast, anime, sports). It downloads
    their most-viewed Shorts and *measures* length, editing pace, loudness, layout,
-   caption position, title patterns and the music YouTube attributes to each Short. It
+   caption position, title patterns and background music (detected from the audio: beat,
+   tempo, bass-heavy or ambient; plus songs credited in descriptions). It
    writes `research/report.md` and `research/style_profile.json`, and ClipsZone then
    tunes its presets from those numbers automatically.
 
