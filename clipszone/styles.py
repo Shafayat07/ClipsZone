@@ -156,7 +156,7 @@ def apply_research_profile(path=None) -> list[str]:
     if not p.exists():
         return []
     try:
-        niches = json.loads(p.read_text()).get("niches", {})
+        niches = json.loads(p.read_text(encoding="utf-8")).get("niches", {})
     except Exception:
         return []
     changed = []

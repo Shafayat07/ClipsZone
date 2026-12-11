@@ -32,7 +32,7 @@ class Plan:
 def probe(path: pathlib.Path) -> dict:
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
                           "stream=width,height:format=duration", "-of", "json", str(path)],
-                         capture_output=True, text=True, check=True).stdout
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
     d = json.loads(out)
     st = d["streams"][0]
     return {"w": int(st["width"]), "h": int(st["height"]),

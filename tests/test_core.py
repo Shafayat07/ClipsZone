@@ -32,7 +32,7 @@ def test_live_chat_parse_and_curve(tmp_path):
         lines.append(json.dumps({"replayChatItemAction": {"videoOffsetTimeMsec": str(t), "actions": [
             {"addChatItemAction": {"item": {"liveChatTextMessageRenderer": {"message": {"runs": [{"text": text}]}}}}}]}}))
     p = tmp_path / "c.live_chat.json"
-    p.write_text("\n".join(lines))
+    p.write_text("\n".join(lines), encoding="utf-8")
     msgs = chat.parse_live_chat(p)
     assert len(msgs) == 300
     curve = chat.chat_curve(msgs, 400)
@@ -82,7 +82,7 @@ def test_audio_features_detect_burst():
 def test_research_profile(tmp_path):
     prof = {"niches": {"podcast": {"n": 40, "duration": {"p25": 28, "p75": 52}, "caption_y_median": 0.7}}}
     p = tmp_path / "p.json"
-    p.write_text(json.dumps(prof))
+    p.write_text(json.dumps(prof), encoding="utf-8")
     old = (STYLES["podcast"].min_len, STYLES["podcast"].max_len, STYLES["podcast"].caption.y)
     try:
         assert apply_research_profile(p) == ["podcast"]
@@ -110,7 +110,7 @@ def test_end_to_end_render(tmp_path, monkeypatch):
     assert clip["start"] < 41 < clip["end"]
     out = pathlib.Path(tmp_path / job["id"] / clip["file"])
     probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                            "stream=width,height", "-of", "csv=p=0", str(out)], capture_output=True, text=True)
+                            "stream=width,height", "-of", "csv=p=0", str(out)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert probe.stdout.strip() == "1080,1920"
 
 

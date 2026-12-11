@@ -117,7 +117,7 @@ def channel_top_shorts(url: str, n: int) -> list[dict]:
 # ----------------------------------------------------------------- measuring
 def loudness_lufs(path: pathlib.Path) -> float | None:
     r = subprocess.run(["ffmpeg", "-nostdin", "-v", "info", "-i", str(path), "-vn", "-af",
-                        "ebur128", "-f", "null", "-"], capture_output=True, text=True)
+                        "ebur128", "-f", "null", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r.stderr)
     return float(m[-1]) if m else None
 
@@ -240,8 +240,8 @@ def write_report(channels: list[dict], out: pathlib.Path) -> dict:
     for c in channels:
         by_niche[c["niche"]].extend(c.get("shorts", []))
     profile = {"overall": summarize(all_shorts), "niches": {k: summarize(v) for k, v in by_niche.items()}}
-    (out / "style_profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False))
-    (out / "channels.json").write_text(json.dumps(channels, indent=2, ensure_ascii=False, default=str))
+    (out / "style_profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8")
+    (out / "channels.json").write_text(json.dumps(channels, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
 
     lines = ["# Clipping channel study (measured)", "",
              f"Channels analysed: **{len(channels)}**, Shorts measured: **{len(all_shorts)}**", ""]
@@ -262,7 +262,7 @@ def write_report(channels: list[dict], out: pathlib.Path) -> dict:
                   "- Most used music:"] + [f"  - {m} ({n})" for m, n in s["top_music"][:12]] + [""]
     lines += ["## Channels", ""] + [f"- [{c['name']}]({c['url']}) - {c['niche']}, "
                                     f"{len(c.get('shorts', []))} shorts measured" for c in channels]
-    (out / "report.md").write_text("\n".join(lines))
+    (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return profile
 
 
@@ -277,7 +277,7 @@ def main() -> None:
     a.out.mkdir(parents=True, exist_ok=True)
 
     if a.seed:
-        urls = [u.strip() for u in a.seed.read_text().splitlines() if u.strip() and not u.startswith("#")]
+        urls = [u.strip() for u in a.seed.read_text(encoding="utf-8").splitlines() if u.strip() and not u.startswith("#")]
         channels = [{"id": u, "name": u.rsplit("/", 1)[-1], "url": u, "niche": "custom"} for u in urls]
     else:
         channels = discover(a.channels, a.per_query)

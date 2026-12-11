@@ -134,7 +134,7 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
         cmd += ["-map", "[aout]", "-c:a", "aac", "-b:a", "192k"]
     cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-profile:v", "high",
             "-r", str(FPS), "-t", f"{dur:.3f}", "-movflags", "+faststart", str(out)]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if res.returncode != 0:
         raise RuntimeError("ffmpeg failed:\n" + res.stderr[-3000:])
     return out
@@ -149,5 +149,5 @@ def thumbnail(video: pathlib.Path, t: float, out: pathlib.Path) -> None:
 def _has_audio(path: pathlib.Path) -> bool:
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries",
                           "stream=index", "-of", "csv=p=0", str(path)],
-                         capture_output=True, text=True).stdout
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
     return bool(out.strip())
