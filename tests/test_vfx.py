@@ -42,3 +42,10 @@ def test_60fps_only_when_the_source_has_it(tmp_path):
         assert render.output_fps(st, src) == want
     assert render.output_fps(styles.get_style("streamer"), src) == 30
 
+
+def test_streamer_censors_by_default():
+    from clipszone import profiles
+    assert styles.get_style("streamer").censor
+    assert not styles.get_style("podcast").censor
+    g = styles.get_style("streamer", {}, profiles.get("gtaplay"))
+    assert g.censor and g.fps == 60 and g.facecam_required

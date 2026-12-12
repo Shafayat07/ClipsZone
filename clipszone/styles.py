@@ -105,6 +105,7 @@ _add(Style(
                          words_per_chunk=3, y=0.62),
     hook=HookStyle(font="Montserrat Black", size=76, duration=3.0),
     music_mood="", sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=True, shake=True,
+    censor=True,
     min_len=18, max_len=50,
 ))
 
