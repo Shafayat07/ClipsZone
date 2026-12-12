@@ -58,6 +58,53 @@ def _video_chain(plan: Plan, W: int, H: int, src: str) -> str:
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[base]")
 
 
+def _env(t0: float, rise: float, hold: float, fall: float) -> str:
+    """ffmpeg expression: 0 -> 1 eased in over `rise`, held, eased out over `fall`."""
+    up = f"clip((t-{t0:.3f})/{rise:.3f}\\,0\\,1)"
+    down = f"clip(({t0 + rise + hold + fall:.3f}-t)/{fall:.3f}\\,0\\,1)"
+    return f"{up}*{up}*(3-2*{up})*{down}"           # smoothstep in, linear out
+
+
+def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
+              dur: float, W: int, H: int) -> str:
+    """One cheap per-frame pass for the "edited" look (no extra decode, one scale):
+    slow push-in over the clip, eased punch-in zooms on the peaks, a shake + white flash on
+    the impact moment, then a colour grade (contrast, saturation, sharpen).
+    Returns an ffmpeg filter chain (no labels), or "" when every effect is off."""
+    parts = []
+    zoom = []
+    if style.push_in > 0:
+        zoom.append(f"{style.push_in:.3f}*t/{max(dur, 0.1):.3f}")
+    if style.zoom_punch:
+        zoom += [f"0.12*{_env(t, 0.08, 0.35, 0.2)}" for t in punch_times]
+    shake = style.shake and boom_time is not None
+    if shake and not zoom:
+        zoom.append("0.04")                       # need a little room to shake inside
+    if zoom:
+        z = "+".join(zoom)
+        sx = sy = ""
+        if shake:
+            w = f"between(t\\,{boom_time:.3f}\\,{boom_time + 0.35:.3f})"
+            fade = f"(1-(t-{boom_time:.3f})/0.35)"
+            sx = f"+{W * 0.012:.1f}*sin(t*95)*{fade}*{w}"
+            sy = f"+{H * 0.008:.1f}*cos(t*83)*{fade}*{w}"
+        parts.append(f"scale=w='trunc({W}*(1+{z})/2)*2':h=-2:eval=frame:flags=bicubic")
+        parts.append(f"crop={W}:{H}:x='(iw-{W})/2{sx}':y='(ih-{H})/2{sy}'")
+    g = max(0.0, min(1.0, style.grade))
+    flash = style.flash and boom_time is not None
+    if g > 0 or flash:
+        eq = []
+        if g > 0:
+            eq.append(f"contrast={1 + 0.08 * g:.3f}:saturation={1 + 0.22 * g:.3f}")
+        if flash:
+            eq.append(f"brightness='0.45*clip(1-(t-{boom_time:.3f})/0.14\\,0\\,1)"
+                      f"*between(t\\,{boom_time:.3f}\\,{boom_time + 0.14:.3f})':eval=frame")
+        parts.append("eq=" + ":".join(eq))
+    if g > 0:
+        parts.append(f"unsharp=5:5:{0.6 * g:.2f}")
+    return ",".join(parts)
+
+
 def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, plan: Plan,
                 style: Style, ass_path: pathlib.Path | None, punch_times: list[float],
                 boom_time: float | None, keep: list[tuple[float, float]] | None = None,
@@ -90,13 +137,10 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     fc.append(_video_chain(plan, W, H, vsrc))
     cur = "base"
 
-    # Hard punch-in zoom (12%) on the peak moments - the classic clipper "impact" zoom.
-    if style.zoom_punch and punch_times:
-        en = "+".join(f"between(t\\,{t:.2f}\\,{t + 0.55:.2f})" for t in punch_times)
-        zw, zh = int(W * 1.12) // 2 * 2, int(H * 1.12) // 2 * 2
-        fc.append(f"[{cur}]split=2[pa][pb];[pb]scale={zw}:{zh},crop={W}:{H}[pz];"
-                  f"[pa][pz]overlay=0:0:enable='{en}'[zoomed]")
-        cur = "zoomed"
+    fx = motion_fx(style, punch_times, boom_time, dur, W, H)
+    if fx:
+        fc.append(f"[{cur}]{fx}[fx]")
+        cur = "fx"
 
     if ass_path is not None:
         fc.append(f"[{cur}]subtitles=filename={_fesc(str(ass_path))}"

@@ -51,6 +51,10 @@ class Style:
     sfx_whoosh: bool = True        # whoosh on first frame
     sfx_boom: bool = False         # bass boom on the peak moment
     zoom_punch: bool = True        # quick punch-in on the peak moment(s)
+    grade: float = 0.6             # colour grade strength 0..1 (contrast/saturation/sharpen)
+    push_in: float = 0.05          # slow zoom across the whole clip (0.05 = ends 5% closer)
+    flash: bool = False            # white flash on the impact moment
+    shake: bool = False            # camera shake on the impact moment
     progress_bar: bool = False
     bar_color: str = "FF0050"
     min_len: float = 20.0
@@ -90,7 +94,7 @@ _add(Style(
     caption=CaptionStyle(font="Montserrat Black", size=112, highlight="FFE600",
                          words_per_chunk=3, y=0.62),
     hook=HookStyle(font="Montserrat Black", size=76, duration=3.0),
-    music_mood="", sfx_whoosh=True, sfx_boom=True, zoom_punch=True,
+    music_mood="", sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=True, shake=True,
     min_len=18, max_len=50,
 ))
 
@@ -122,7 +126,7 @@ _add(Style(
     hook=HookStyle(font="Anton", size=132, color="FFFFFF", box="", y=0.17,
                    duration=0, uppercase=True),
     music_mood="sad", music_db=-22, sfx_whoosh=False, sfx_boom=False,
-    zoom_punch=False, progress_bar=True, bar_color="FFFFFF",
+    zoom_punch=False, progress_bar=True, bar_color="FFFFFF", grade=0.8, push_in=0.04,
     min_len=30, max_len=60,
 ))
 
@@ -138,7 +142,7 @@ _add(Style(
     hook=HookStyle(font="Luckiest Guy", size=82, color="FFFFFF", box="FF2D55",
                    duration=3.0),
     music_mood="funny", music_db=-26, sfx_whoosh=True, sfx_boom=True,
-    zoom_punch=True, min_len=12, max_len=40, emoji=True,
+    zoom_punch=True, flash=True, shake=True, min_len=12, max_len=40, emoji=True,
 ))
 
 _add(Style(
@@ -153,7 +157,7 @@ _add(Style(
     hook=HookStyle(font="Bebas Neue", size=120, color="FFFFFF", box="", y=0.14,
                    duration=3.0),
     music_mood="phonk", music_db=-18, sfx_whoosh=True, sfx_boom=True,
-    zoom_punch=True, progress_bar=True, bar_color="FF2D55",
+    zoom_punch=True, progress_bar=True, bar_color="FF2D55", grade=0.9, flash=True, shake=True,
     min_len=12, max_len=35,
 ))
 
