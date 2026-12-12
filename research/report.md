@@ -1,191 +1,296 @@
 # Clipping channel study (measured)
 
-Channels analysed: **19**, Shorts measured: **79**
+Channels analysed: **62**, Shorts measured: **273**
 
-## All niches (19 channels, 79 shorts)
+## All niches (62 channels, 273 shorts)
 
-- Length: p25 23.0s / median 37.0s / p75 59.0s
-- Editing pace: 0.09 cuts per second (median)
-- Loudness: -15.2 LUFS (median)
+- Length: p25 20.0s / median 31.0s / p75 48.0s
+- Editing pace: 0.1 cuts per second (median)
+- Loudness: -15.6 LUFS (median)
 - Caption height: 0.51 of frame height (0 = top)
-- Layouts: {'split': 0.2, 'full_crop': 0.57, 'blur_fit': 0.23}
-- Background music (detected from audio): in 37% of shorts - with a beat 32%, ambient/score 5%, bass-heavy (phonk/trap) 19%
-- Music tempo: p25 99.0 / median 112.0 / p75 129.0 BPM
-- Song named by YouTube or in the description: 0%
-- Titles: avg 58.0 chars, emoji in 27%, 'Part N' in 3%, questions 9%
-- Top title words: shorts, clipping, ramayana, makemoneyonline, event, talks, ishowspeed, funny, motivation, inspiration, mindset, gta, about, yash, documentaries
-- Top hashtags: #shorts, #documentaries, #clipping, #makemoneyonline, #movies, #dontoliver, #nitrous, #ramayana, #funny, #cdawgva, #ironmouse, #vstreamer
+- Layouts: {'split': 0.21, 'full_crop': 0.53, 'blur_fit': 0.26}
+- Background music (detected from audio): in 33% of shorts - with a beat 31%, ambient/score 3%, bass-heavy (phonk/trap) 16%
+- Music tempo: p25 90.5 / median 112.0 / p75 144.0 BPM
+- Song named by YouTube or in the description: 1%
+- Titles: avg 52.8 chars, emoji in 37%, 'Part N' in 1%, questions 7%
+- Top title words: shorts, funny, edit, spongebob, clips, moments, podcast, twitch, gaming, ranking, viral, fyp, out, anime, who
+- Top hashtags: #shorts, #twitch, #gaming, #spongebob, #clips, #fyp, #viral, #edit, #newedit, #kick, #funny, #streamer
 - Credited songs (YouTube or description):
-  - none found
+  - Allen Mock x Chow Chow - Phantom (1)
+  - Travis Scott - HIGHEST IN THE ROOM (1)
+  - literal legend -ayesha (1)
 
-## streamer (7 channels, 27 shorts)
+## streamer (25 channels, 108 shorts)
 
-- Length: p25 26.5s / median 39.0s / p75 57.5s
-- Editing pace: 0.17 cuts per second (median)
-- Loudness: -17.6 LUFS (median)
+- Length: p25 20.75s / median 35.5s / p75 54.25s
+- Editing pace: 0.02 cuts per second (median)
+- Loudness: -16.9 LUFS (median)
 - Caption height: 0.47 of frame height (0 = top)
-- Layouts: {'split': 0.26, 'full_crop': 0.52, 'blur_fit': 0.22}
-- Background music (detected from audio): in 15% of shorts - with a beat 15%, ambient/score 0%, bass-heavy (phonk/trap) 0%
-- Music tempo: p25 79.5 / median 91.0 / p75 110.0 BPM
+- Layouts: {'split': 0.31, 'full_crop': 0.39, 'blur_fit': 0.3}
+- Background music (detected from audio): in 35% of shorts - with a beat 30%, ambient/score 5%, bass-heavy (phonk/trap) 12%
+- Music tempo: p25 89.0 / median 110.0 / p75 134.75 BPM
 - Song named by YouTube or in the description: 0%
-- Titles: avg 62.4 chars, emoji in 19%, 'Part N' in 0%, questions 11%
-- Top title words: clipping, shorts, makemoneyonline, event, ishowspeed, funny, gta, documentaries, boxing, adin, ross, kai, connor, wayinvideo, xqc
-- Top hashtags: #shorts, #documentaries, #clipping, #makemoneyonline, #funny, #cdawgva, #ironmouse, #vstreamer, #vtuber, #twitch, #wayinvideo, #xqc
+- Titles: avg 54.9 chars, emoji in 42%, 'Part N' in 1%, questions 10%
+- Top title words: shorts, gaming, funny, ishowspeed, kai, cenat, twitch, lacy, event, gta, tyler, all, speed, leagueoflegends, fyp
+- Top hashtags: #shorts, #gaming, #twitch, #kick, #ishowspeed, #leagueoflegends, #funny, #viral, #gamer, #gta6, #funnycartoon, #xqc
 - Credited songs (YouTube or description):
   - none found
 
-## podcast (3 channels, 14 shorts)
+## podcast (12 channels, 56 shorts)
 
-- Length: p25 28.5s / median 35.0s / p75 44.0s
-- Editing pace: 0.03 cuts per second (median)
-- Loudness: -16.1 LUFS (median)
-- Caption height: 0.53 of frame height (0 = top)
-- Layouts: {'blur_fit': 0.36, 'full_crop': 0.29, 'split': 0.36}
-- Background music (detected from audio): in 7% of shorts - with a beat 0%, ambient/score 7%, bass-heavy (phonk/trap) 0%
-- Music tempo: p25 None / median None / p75 None BPM
+- Length: p25 23.0s / median 32.0s / p75 41.5s
+- Editing pace: 0.15 cuts per second (median)
+- Loudness: -16.05 LUFS (median)
+- Caption height: 0.59 of frame height (0 = top)
+- Layouts: {'full_crop': 0.64, 'blur_fit': 0.16, 'split': 0.2}
+- Background music (detected from audio): in 7% of shorts - with a beat 5%, ambient/score 2%, bass-heavy (phonk/trap) 2%
+- Music tempo: p25 91.0 / median 112.0 / p75 148.5 BPM
 - Song named by YouTube or in the description: 0%
-- Titles: avg 54.2 chars, emoji in 43%, 'Part N' in 0%, questions 21%
-- Top title words: motivation, inspiration, mindset, podcast, lex, fridman, success, mistake, entrepreneur, working, more, agi, will, have, impact
-- Top hashtags: #motivation, #inspiration, #mindset, #podcast, #entrepreneur
+- Titles: avg 50.7 chars, emoji in 18%, 'Part N' in 0%, questions 9%
+- Top title words: shorts, podcast, clips, trending, ultimate, impaulsive, viral, andrew, huberman, podcasting, lex, fridman, alakhsir, about, make
+- Top hashtags: #shorts, #podcast, #trending, #loganpaul, #viral, #libsyn, #alakhsir, #clips, #lindseyfishman, #pukanacua, #andrewhuberman, #morningroutine
 - Credited songs (YouTube or description):
   - none found
 
-## sports (3 channels, 12 shorts)
+## anime (8 channels, 28 shorts)
 
-- Length: p25 9.0s / median 28.5s / p75 91.0s
-- Editing pace: 0.06 cuts per second (median)
-- Loudness: -21.0 LUFS (median)
+- Length: p25 11.0s / median 21.5s / p75 38.25s
+- Editing pace: 0.6 cuts per second (median)
+- Loudness: -13.1 LUFS (median)
+- Caption height: 0.56 of frame height (0 = top)
+- Layouts: {'blur_fit': 0.39, 'full_crop': 0.5, 'split': 0.11}
+- Background music (detected from audio): in 57% of shorts - with a beat 57%, ambient/score 0%, bass-heavy (phonk/trap) 50%
+- Music tempo: p25 89.75 / median 103.5 / p75 132.75 BPM
+- Song named by YouTube or in the description: 11%
+- Titles: avg 51.9 chars, emoji in 21%, 'Part N' in 0%, questions 4%
+- Top title words: funny, edit, hindi, anime, goku, moments, dragon, ball, moment, gojo, shorts, clix, super, vegeta, naruto
+- Top hashtags: #newedit, #shorts, #4kanime, #anime, #edit, #fyp, #edits, #amv, #amvs, #twixtor, #4kamv, #animeedit
+- Credited songs (YouTube or description):
+  - Allen Mock x Chow Chow - Phantom (1)
+  - Travis Scott - HIGHEST IN THE ROOM (1)
+  - literal legend -ayesha (1)
+
+## sports (5 channels, 25 shorts)
+
+- Length: p25 20.0s / median 26.0s / p75 35.0s
+- Editing pace: 0.09 cuts per second (median)
+- Loudness: -17.5 LUFS (median)
 - Caption height: 0.49 of frame height (0 = top)
-- Layouts: {'full_crop': 0.75, 'split': 0.08, 'blur_fit': 0.17}
-- Background music (detected from audio): in 42% of shorts - with a beat 42%, ambient/score 0%, bass-heavy (phonk/trap) 17%
-- Music tempo: p25 103.0 / median 117.0 / p75 129.0 BPM
+- Layouts: {'full_crop': 0.76, 'split': 0.2, 'blur_fit': 0.04}
+- Background music (detected from audio): in 36% of shorts - with a beat 36%, ambient/score 0%, bass-heavy (phonk/trap) 16%
+- Music tempo: p25 112.0 / median 117.0 / p75 144.0 BPM
 - Song named by YouTube or in the description: 0%
-- Titles: avg 59.4 chars, emoji in 42%, 'Part N' in 0%, questions 8%
-- Top title words: ohio, fan, jeremiah, smith, heisman, state, lebron, hilarious, kuminga, says, slap, calling, kumbucket, rudy, gobert
-- Top hashtags: #shorts, #collapseofcare, #minnesota, #fraud, #medical, #pubgm24, #pubgmobile, #pubgmemes, #pubgfunny, #gaming, #pubgclips, #gamer
+- Titles: avg 49.0 chars, emoji in 44%, 'Part N' in 0%, questions 0%
+- Top title words: clips, maya, ronaldo, football, mayahiga, twitch, edit, fyp, streamer, viral, fan, fight, ufc, goalkeepers, lebron
+- Top hashtags: #clips, #twitch, #maya, #mayahiga, #streamer, #football, #extraemily, #agent00, #yourrage, #adapt, #ufc, #mma
 - Credited songs (YouTube or description):
   - none found
 
-## movie (6 channels, 26 shorts)
+## movie (12 channels, 56 shorts)
 
-- Length: p25 22.25s / median 35.0s / p75 59.0s
-- Editing pace: 0.08 cuts per second (median)
-- Loudness: -10.95 LUFS (median)
-- Caption height: 0.53 of frame height (0 = top)
-- Layouts: {'blur_fit': 0.19, 'full_crop': 0.69, 'split': 0.12}
-- Background music (detected from audio): in 73% of shorts - with a beat 62%, ambient/score 12%, bass-heavy (phonk/trap) 50%
-- Music tempo: p25 106.75 / median 117.5 / p75 129.0 BPM
+- Length: p25 17.0s / median 29.5s / p75 43.0s
+- Editing pace: 0.21 cuts per second (median)
+- Loudness: -14.25 LUFS (median)
+- Caption height: 0.55 of frame height (0 = top)
+- Layouts: {'full_crop': 0.62, 'blur_fit': 0.32, 'split': 0.05}
+- Background music (detected from audio): in 43% of shorts - with a beat 41%, ambient/score 2%, bass-heavy (phonk/trap) 21%
+- Music tempo: p25 103.5 / median 112.0 / p75 148.0 BPM
 - Song named by YouTube or in the description: 0%
-- Titles: avg 54.7 chars, emoji in 19%, 'Part N' in 8%, questions 0%
-- Top title words: ramayana, shorts, about, yash, film, talks, hulk, movie, ranger, rangers, usarmy, vogue, sai, ranbir, namit
-- Top hashtags: #shorts, #movies, #dontoliver, #nitrous, #ramayana, #trailer, #yash, #trailers, #shortsfeed, #moviegasm, #superman, #henrycavill
+- Titles: avg 52.9 chars, emoji in 50%, 'Part N' in 4%, questions 2%
+- Top title words: spongebob, ranking, moments, ramayana, fortnite, shorts, sasuke, about, yash, film, out, hulk, most, decides, who
+- Top hashtags: #shorts, #spongebob, #movies, #animation, #nickelodeonuk, #ramayana, #ad, #fortnite, #fortniteshorts, #fortniteclips, #fortnitememes, #fortnitexspongebob
 - Credited songs (YouTube or description):
   - none found
 
 ## Channels
 
 - [xQc Clips](https://www.youtube.com/channel/UCGmOuk25_FgwkH2HRAJIfqQ) - streamer, 2 shorts measured
-- [Lex Clips](https://www.youtube.com/channel/UCJIfeSCssxSC_Dhc5s7woww) - podcast, 4 shorts measured
+- [FULL SEND Podcast Clips](https://www.youtube.com/channel/UCOgGwJ2o1mxeS4eVb9_UQaw) - podcast, 5 shorts measured
+- [lofieditor](https://www.youtube.com/channel/UCTfCrRvw_uSEFJLh4eZvBYQ) - anime, 3 shorts measured
 - [Chaz NBA](https://www.youtube.com/channel/UChgDp_uE5PVqnpdV05xKOOA) - sports, 5 shorts measured
+- [Rotten Tomatoes TV](https://www.youtube.com/channel/UCz1GPotHecuLngiLuY739QQ) - movie, 5 shorts measured
+- [Lex Clips](https://www.youtube.com/channel/UCJIfeSCssxSC_Dhc5s7woww) - podcast, 5 shorts measured
+- [Anime Saga](https://www.youtube.com/channel/UCL8OVoh5PNnM7Nl7Inb-aww) - anime, 5 shorts measured
+- [Nickelodeon UK](https://www.youtube.com/channel/UCHiceVclOIFCgAcveITRLLw) - movie, 5 shorts measured
+- [IMPAULSIVE Clips](https://www.youtube.com/channel/UCE9ZKI1b_PhVm3gejYuilhw) - podcast, 5 shorts measured
+- [Akeditz](https://www.youtube.com/channel/UCARenKVbqbQ9GbX_6jgDnVQ) - anime, 5 shorts measured
 - [Adin Clips](https://www.youtube.com/channel/UCmS0OyuI4DFYG5noZRevcog) - streamer, 5 shorts measured
 - [MovieGasm‍․com](https://www.youtube.com/channel/UCwBV-eg1dAkzrdjqJfyEj0w) - movie, 5 shorts measured
-- [WBNS 10TV](https://www.youtube.com/channel/UCAKK8dbcSmckr2sWJhv5ezA) - sports, 5 shorts measured
+- [Impaulsive Best Moments](https://www.youtube.com/channel/UCyCcNF9yFEpc9l45JwXS6Zg) - podcast, 5 shorts measured
+- [ClippyTV](https://www.youtube.com/channel/UC2UIZ4x2UI_3EzFv8R4a2vA) - streamer, 4 shorts measured
+- [Quixxy](https://www.youtube.com/channel/UCjaDLp5KfzTMNQDZBK03vJw) - movie, 5 shorts measured
+- [LaRRy Editz](https://www.youtube.com/channel/UCpfYSghLJX_WjuE8-eECTRg) - movie, 5 shorts measured
+- [Shorts Motivation ](https://www.youtube.com/channel/UCn2YaxoXROrVYorXagp2s8w) - podcast, 5 shorts measured
+- [Xeyrux Boi](https://www.youtube.com/channel/UCl15eaA0bVV9GtM8fS0gMtw) - anime, 2 shorts measured
+- [BRADLEY MARTYN'S RAW TALK CLIPS](https://www.youtube.com/channel/UCvzSBNBOK599FqzrTZS8ScQ) - podcast, 5 shorts measured
+- [KenzoAE](https://www.youtube.com/channel/UCaCJdomTnQMrRTPdSqtHP_w) - anime, 5 shorts measured
+- [MY-PURPLE](https://www.youtube.com/channel/UCjC9NF5Oj5IOhcKodOMkEHA) - movie, 5 shorts measured
+- [Huberman Lab Clips](https://www.youtube.com/channel/UCkZjTZNvuxq1CYMS3cwZa1Q) - podcast, 5 shorts measured
+- [ANIME TRIO](https://www.youtube.com/channel/UC5Tcu0YIb3uQVEhzNG_qGeQ) - anime, 5 shorts measured
+- [Angel Clips](https://www.youtube.com/channel/UCb02Js81Etta5BgML6jK-fQ) - streamer, 5 shorts measured
+- [MINDSET VAULT](https://www.youtube.com/channel/UCLJawYDSsQsXnubuQNpRGBw) - podcast, 1 shorts measured
+- [Quality Highlights](https://www.youtube.com/channel/UC8oNOD1ywI5KkpTIFhQcRCg) - sports, 5 shorts measured
+- [NashiRanks](https://www.youtube.com/channel/UCXKBP7NetyQ8jw_syGgIlOg) - movie, 5 shorts measured
+- [Apollo IV](https://www.youtube.com/channel/UCk_-UpwW-ahotpN5_nhSYeQ) - anime, 2 shorts measured
+- [Tyler1 NA Clips](https://www.youtube.com/channel/UCYYFYlKtLO0vkY_cqonec0A) - streamer, 5 shorts measured
+- [Inside Fighting](https://www.youtube.com/channel/UCRQaFpmmZJzOnXXFWXf_IKQ) - sports, 5 shorts measured
+- [QTCinderella Clips](https://www.youtube.com/channel/UC4f_rZQPef5GlWhdl44DTrw) - streamer, 5 shorts measured
+- [Hello Scenes](https://www.youtube.com/channel/UCaN2_gU0rEEyV8Bbck1g0cg) - movie, 5 shorts measured
 - [Viral Central TV](https://www.youtube.com/channel/UC7Em55vyn2rzJQEStMZaecQ) - streamer, 5 shorts measured
-- [Moo Clips](https://www.youtube.com/channel/UCBDzeueDVDyo1MYdLtoAVtQ) - streamer, 4 shorts measured
-- [Motiversity](https://www.youtube.com/channel/UCAPByrKU5-R1emswVlyH_-g) - podcast, 5 shorts measured
-- [Neo Clips](https://www.youtube.com/channel/UCVXuDea6zEf3Uy5vm2zg9fw) - streamer, 1 shorts measured
-- [Shadow Clips](https://www.youtube.com/channel/UCR35PB9v01f3zQSD54eJB4g) - movie, 5 shorts measured
-- [Kestner Edits](https://www.youtube.com/channel/UC3b2i9lTnFdD3XQk5k4IFtg) - movie, 5 shorts measured
-- [Don Toliver](https://www.youtube.com/channel/UCgT01FILdWB9BsXBXKjpQ7A) - movie, 5 shorts measured
-- [Hollywood Short Clips](https://www.youtube.com/channel/UCBV5vhSMXG99X7Hm7bnzUpw) - movie, 1 shorts measured
-- [Reed](https://www.youtube.com/channel/UCn_Rcq5hCXXlgzw2Jk1x1uA) - podcast, 5 shorts measured
-- [Ethan’s Hustle](https://www.youtube.com/channel/UCJ3sJStKagux6FZ7GsTzltA) - streamer, 5 shorts measured
+- [Lacky Clips Shorts](https://www.youtube.com/channel/UCeVVNz4neQ2rfswvp5JOujQ) - streamer, 5 shorts measured
 - [Review Nation](https://www.youtube.com/channel/UCcHpXdJIs9oSBtKhQuPdD-w) - movie, 5 shorts measured
-- [TerraNova](https://www.youtube.com/channel/UCsoMyAvFnBpjW6v2ZBhXyRQ) - sports, 2 shorts measured
-- [Zenith](https://www.youtube.com/channel/UCXX7b7tv5sCWwirryGvupmg) - streamer, 5 shorts measured
+- [Clips&audios📲](https://www.youtube.com/channel/UCNIkQ7nbGi27Whie6h6e7IQ) - streamer, 1 shorts measured
+- [ViralClipszzz](https://www.youtube.com/channel/UC6Ir0BxKF64daytVxHlCYeg) - anime, 1 shorts measured
+- [Neo Clips](https://www.youtube.com/channel/UCVXuDea6zEf3Uy5vm2zg9fw) - streamer, 1 shorts measured
+- [Hippytori](https://www.youtube.com/channel/UCmg_kY0-FQO-BdC22GA8xDQ) - movie, 5 shorts measured
+- [LacyShorts](https://www.youtube.com/channel/UCO5_tkJ7JLbwgRj3VowMyrQ) - streamer, 5 shorts measured
+- [Cinna Daily](https://www.youtube.com/channel/UCFjgs-yCNDKMS-qg0aDqP1A) - streamer, 5 shorts measured
+- [Reed](https://www.youtube.com/channel/UCn_Rcq5hCXXlgzw2Jk1x1uA) - podcast, 5 shorts measured
+- [Sneako Clips ](https://www.youtube.com/channel/UCfLKHeXjh8K1r3NSFTZIlww) - streamer, 5 shorts measured
+- [Phile♥️ ](https://www.youtube.com/channel/UCDcUoFSlpFiDLK4OZQOBw4g) - movie, 4 shorts measured
+- [ The Science and Cocktails Foundation](https://www.youtube.com/channel/UCNSoT26yvtQi2OIX3wX1azA) - podcast, 5 shorts measured
+- [streamrclipz](https://www.youtube.com/channel/UCtZ9ZYkgtP5KaxEPZK9iS1A) - streamer, 5 shorts measured
+- [Libsyn](https://www.youtube.com/channel/UCkiisKG5LY_a6bazUHJgkZg) - podcast, 5 shorts measured
+- [Bunny Gamer BD](https://www.youtube.com/channel/UC9DRtVSs0UY3NzWCqgQIQdw) - streamer, 5 shorts measured
+- [Fanum Updates 🧪](https://www.youtube.com/channel/UCZcabIKJgBMg3iT1aVL1Ujw) - streamer, 5 shorts measured
+- [Ilias Asteriou](https://www.youtube.com/channel/UCH2HBzyBbIIlk204KOfYMYQ) - podcast, 5 shorts measured
+- [Speedy Boykins](https://www.youtube.com/channel/UCd09ztChTkJ9dlY6RLawSog) - streamer, 5 shorts measured
+- [Zacky Sena](https://www.youtube.com/channel/UCn3fHiCUfHB765gAD67C9EQ) - streamer, 5 shorts measured
+- [Star Wand](https://www.youtube.com/channel/UC90DjaxKgP8N5Tz2UjDs2LQ) - streamer, 5 shorts measured
+- [Simbonita](https://www.youtube.com/channel/UC-DLIU1ofnW96SEMW8Fjn7g) - streamer, 5 shorts measured
+- [COREverse](https://www.youtube.com/channel/UCesnxL0L0VhHpWaUE04J_kQ) - streamer, 5 shorts measured
+- [MERCURIAL7i](https://www.youtube.com/channel/UCGNuwurEXlRbQ4WfFIMD6Rg) - sports, 5 shorts measured
+- [Moving Frame](https://www.youtube.com/channel/UC8dgsBV3H5oWmal6bstNXNA) - streamer, 1 shorts measured
+- [REELSERI0US](https://www.youtube.com/channel/UCeJY_AqtyoREmRZMbKJxvmA) - movie, 2 shorts measured
+- [Ned HELP](https://www.youtube.com/channel/UCld4wmNjyrt_Map0_26jxeQ) - streamer, 4 shorts measured
+- [rqzdraftsツ 🅥](https://www.youtube.com/channel/UCscscY_XR_I2nqO-E2zpTVw) - sports, 5 shorts measured
+- [cli pit](https://www.youtube.com/channel/UCnH0p6pwMX0Ka5bopWErHTA) - streamer, 5 shorts measured
+- [BlueSquadron](https://www.youtube.com/channel/UCUrjMB9r3OJz71_lMb3RnuQ) - streamer, 5 shorts measured
 
 ## Skipped (not clipping channels)
 
-- [Snoopy](https://www.youtube.com/channel/UCXx_j6wUS3Vos8EX3XrgbUg) - posts about itself (80% of titles name the channel)
+- [The Office](https://www.youtube.com/channel/UCa90xqK2odw1KV5wHU9WRhg) - posts about itself (100% of titles name the channel)
+- [Asmongold Clips](https://www.youtube.com/channel/UCMwJJL5FJFuTRT55ksbQ4GQ) - no shorts
+- [Aston Villa Football Club](https://www.youtube.com/channel/UCICNP0mvtr0prFwGUQIABfQ) - off topic (12% of titles on topic)
+- [loltyler1 CLIPS](https://www.youtube.com/channel/UCrN2VgX7U4iVmz40-z-kZMw) - no shorts
+- [NO7AM](https://www.youtube.com/channel/UCahG6VzSzeZKuxzeh0k4lnw) - no shorts
+- [UnClonable](https://www.youtube.com/channel/UCb3-u-Ad4uWS5V1H_TJMh4w) - off topic (0% of titles on topic)
 - [Eagle-x Online](https://www.youtube.com/channel/UCBOtLTnsmS8Rj5SFOjNysuw) - no shorts
-- [INXS](https://www.youtube.com/channel/UCAldEKRD6LXGd8FAXI6Oo3w) - posts about itself (100% of titles name the channel)
-- [Lalafun - Nursery Rhymes](https://www.youtube.com/channel/UC5mNk1y0O1awxC8DucC8r0w) - own promo / music / kids content (100% of titles)
-- [Jocko Podcast](https://www.youtube.com/channel/UCkqcY4CAuBFNFho6JgygCnA) - own promo / music / kids content (40% of titles)
-- [Popcaan](https://www.youtube.com/channel/UCYGHSw2kacL589nNX4l0fMg) - posts about itself (40% of titles name the channel)
-- [Videogyan Telugu - Nursery Rhymes & Kids Songs](https://www.youtube.com/channel/UCl_o8T7iF9FJCHO5F1guNqA) - own promo / music / kids content (100% of titles)
-- [Keep Marching](https://www.youtube.com/channel/UCDsb8vhsPyuso5aSWEvEy4A) - off topic (20% of titles on topic)
-- [Numberblocks](https://www.youtube.com/channel/UCPlwvN0w4qFSP1FllALB92w) - posts about itself (100% of titles name the channel)
+- [Rogan Daily](https://www.youtube.com/channel/UCLf1kCU9_zTAHhB89PxnWig) - no shorts
+- [Looking For New Anime](https://www.youtube.com/channel/UCQeVQn_2pBStuA98VjT6yqQ) - off topic (25% of titles on topic)
+- [Fortnite Short Clips](https://www.youtube.com/channel/UCmKhtRmaNByVr1HfDSO5Fgg) - no shorts
+- [JRE Clips](https://www.youtube.com/channel/UCnxGkOGNMqQEUMvroOWps6Q) - no shorts
+- [AtamanRR](https://www.youtube.com/channel/UCeanzhy-t57-laCxmOiE2NA) - off topic (0% of titles on topic)
+- [Jordis D. Reeves](https://www.youtube.com/channel/UCvNSg6HiEgzSG0NuCmP7kaw) - off topic (0% of titles on topic)
+- [JemenfousEdit](https://www.youtube.com/channel/UC0UAsyrfbXh_Fcu1AYeMcmQ) - no shorts
+- [Steve Lacy](https://www.youtube.com/channel/UCRt1A0W4iZfvsOhAH1yft2Q) - no shorts
+- [YOGI BOLTA HAI](https://www.youtube.com/channel/UCIihexFQucy1Sm7V7yvL_mA) - off topic (0% of titles on topic)
+- [Andrew Huberman](https://www.youtube.com/channel/UC2D2CMWXMOVWx7giW1n3LIg) - off topic (0% of titles on topic)
+- [デュランダル  さま](https://www.youtube.com/channel/UCpsEaAdLGSafx5j6NXJSgKQ) - no shorts
+- [Rongdhonu Art and Drawing](https://www.youtube.com/channel/UCSAqP0mHcYmBSeSKM0B7SUw) - posts about itself (75% of titles name the channel)
+- [Breaking Bad & Beyond](https://www.youtube.com/channel/UCc0YbtMkRdhcqwhu3Oad-lw) - posts about itself (88% of titles name the channel)
+- [MajesticDrama](https://www.youtube.com/channel/UC1WAjodqG7rXBS4ANdBS-8A) - off topic (0% of titles on topic)
+- [Anime PAR Brothers ](https://www.youtube.com/channel/UCdtKuOsvED4I_R_I1829WeA) - no shorts
+- [tyler1 highlights](https://www.youtube.com/channel/UCOksmA9_w95aysY6RPcUqEA) - no shorts
+- [Binge Society](https://www.youtube.com/channel/UCOo_v3eVbfET7_zi2KLOP9g) - off topic (0% of titles on topic)
+- [Clips Podcast](https://www.youtube.com/channel/UCUom8X7FmS66mgtbg7WRBNg) - no shorts
+- [Mr. Rupert](https://www.youtube.com/channel/UCQbLAKb20pndIfjK-YQ2Zrw) - off topic (0% of titles on topic)
+- [Spiffy Fab](https://www.youtube.com/channel/UCRdhliucOI_azJlS7uDe7GQ) - no shorts
+- [niamorssi](https://www.youtube.com/channel/UCk0erYCR9QZaAjZoZfF37vA) - off topic (0% of titles on topic)
+- [GuideRealm](https://www.youtube.com/channel/UCWdCOEFAsnzUJQgQOw3vu5Q) - off topic (0% of titles on topic)
+- [Marcelo Ferreira](https://www.youtube.com/channel/UCh5PZFwm9MYf8LTnw5MOYzA) - no shorts
+- [Jocko Podcast](https://www.youtube.com/channel/UCkqcY4CAuBFNFho6JgygCnA) - posts about itself (62% of titles name the channel)
+- [Chalupa](https://www.youtube.com/channel/UCCJhXms4C_eqFQdFdbIN6CQ) - off topic (12% of titles on topic)
+- [CinemaTrix](https://www.youtube.com/channel/UC9SSgWdQ8fHJa3iNnQyAVxg) - no shorts
+- [Keep Marching](https://www.youtube.com/channel/UCDsb8vhsPyuso5aSWEvEy4A) - off topic (12% of titles on topic)
+- [ONE Media](https://www.youtube.com/channel/UCzcRQ3vRNr6fJ1A9rqFn7QA) - off topic (25% of titles on topic)
 - [RepublicOfWadiya](https://www.youtube.com/channel/UCX1F87uBN-I8NaraOmiaeOQ) - no shorts
-- [Epic Reactions](https://www.youtube.com/channel/UCv1xVAMSKx2VgEKCTdZKx6g) - no shorts
-- [T-Series](https://www.youtube.com/channel/UCq-Fj5jknLsUf-MWSy4_brA) - official / creator-owned
-- [Freedom Forum](https://www.youtube.com/channel/UCNQ2OXnWL3zBwhblZYK9L5w) - off topic (0% of titles on topic)
-- [BANGTANTV](https://www.youtube.com/channel/UCLkAepWjdylmXSltofFvsYQ) - off topic (0% of titles on topic)
-- [YRF](https://www.youtube.com/channel/UCbTLwN10NoCU4WDzLf1JMOA) - official / creator-owned
-- [Bebe Rexha](https://www.youtube.com/channel/UC5-gWZXAQqSGVfPHkA7NRiQ) - posts about itself (80% of titles name the channel)
-- [Comedy Central](https://www.youtube.com/channel/UCUsN5ZwHx2kILm84-jPDeXw) - official / creator-owned
-- [Skrillex](https://www.youtube.com/channel/UC_TVqp_SyG6j5hG-xVRy95A) - off topic (20% of titles on topic)
-- [moviesclipshollywood](https://www.youtube.com/channel/UCEzAR9zA2pkqtHIHnOUlAgw) - no shorts
-- [zoom](https://www.youtube.com/channel/UCotI-SqRXnkAZX4bMqlRNjw) - off topic (20% of titles on topic)
-- [Vanilla Ice](https://www.youtube.com/channel/UC6C5msV8sYCDO_tWWJtyC1w) - posts about itself (100% of titles name the channel)
-- [Zone of movie scenes](https://www.youtube.com/channel/UCHFBg5nCC_YEydGFI8vFTsQ) - no shorts
-- [Siti Cinema](https://www.youtube.com/channel/UC8DHQBp64RiGPziLaU3CY9A) - official / creator-owned
-- [MC MOVIE CLIPS](https://www.youtube.com/channel/UCduHsfgr3MKfqycYP9tBYnA) - no shorts
-- [Alzheimer's Society](https://www.youtube.com/channel/UC1miDO27ShatLOE4nWARYCg) - off topic (0% of titles on topic)
-- [King Von](https://www.youtube.com/channel/UC47kJWRBD-NREBvmBg5kWeA) - no shorts
+- [jeonlight](https://www.youtube.com/channel/UCIqurwRvNsItUX_MN_TjerA) - off topic (25% of titles on topic)
+- [Yesenia The Hedgehog](https://www.youtube.com/channel/UC68YOQf01Q4mZWfVnxhxKYA) - off topic (25% of titles on topic)
+- [WBNS 10TV](https://www.youtube.com/channel/UCAKK8dbcSmckr2sWJhv5ezA) - off topic (25% of titles on topic)
+- [Agent 00 Clips](https://www.youtube.com/channel/UCoWNstTgWzd-6TIYjSPt45Q) - no shorts
+- [Peaky Blinders](https://www.youtube.com/channel/UCdf6aDXk1yUQpxJrDvIJ2GA) - posts about itself (100% of titles name the channel)
+- [zoom](https://www.youtube.com/channel/UCotI-SqRXnkAZX4bMqlRNjw) - off topic (25% of titles on topic)
+- [Your Fix Guide](https://www.youtube.com/channel/UCvImEm7yPuvPBybz-BzwZtg) - posts about itself (50% of titles name the channel)
+- [Scene City](https://www.youtube.com/channel/UC5N2asRYkdATmJ9dtr1fO1w) - off topic (12% of titles on topic)
+- [BeerBiceps](https://www.youtube.com/channel/UCPxMZIFE856tbTfdkdjzTSQ) - off topic (12% of titles on topic)
+- [Skuflze ](https://www.youtube.com/channel/UCoWex7fhojg7lCPwbNxDL6w) - no shorts
+- [1 Minute Motivation](https://www.youtube.com/channel/UChxQC64ox3svsNl5ZuC_1_Q) - posts about itself (100% of titles name the channel)
+- [TVLine](https://www.youtube.com/channel/UCL4NqoTi6xcQT4IzUzBwsLg) - off topic (12% of titles on topic)
 - [Project IDEA](https://www.youtube.com/channel/UCowKxNEPsu1PJbiUfd48oZQ) - no shorts
-- [Portugal. The Man](https://www.youtube.com/channel/UC0TobZSDyMaXaoVK_9TcPHA) - own promo / music / kids content (80% of titles)
-- [ENGLISH MOVIE CLIPS ](https://www.youtube.com/channel/UCmVUWlctQs4n0S2Y_BsCNlw) - no shorts
-- [Fast Company](https://www.youtube.com/channel/UCqeXB2WsPdzcdCdP-bUc52g) - posts about itself (40% of titles name the channel)
-- [Kenshi Yonezu  米津玄師](https://www.youtube.com/channel/UCUCeZaZeJbEYAAzvMgrKOPQ) - posts about itself (80% of titles name the channel)
-- [Monica Toy](https://www.youtube.com/channel/UC54BNgZlPoWZg-Jg66Dt9SA) - posts about itself (100% of titles name the channel)
-- [Stray Kids](https://www.youtube.com/channel/UC9rMiEjNaCSsebs31MRDCRA) - own promo / music / kids content (60% of titles)
-- [KIDZOKI](https://www.youtube.com/channel/UCkMeKbUvJ7D881mMcYqsNMQ) - off topic (0% of titles on topic)
-- [Aputure](https://www.youtube.com/channel/UCc0D1yh3TGE8dJSLm9VmEdg) - own promo / music / kids content (40% of titles)
-- [KSI Music](https://www.youtube.com/channel/UCVtFOytbRpEvzLjvqGG5gxQ) - official / creator-owned
-- [Boy & Dragon - WildBrain](https://www.youtube.com/channel/UCsbBEef-l-vFAh0F3clHsrw) - own promo / music / kids content (100% of titles)
-- [Brandon From ILETD](https://www.youtube.com/channel/UCcxpo1SAgG2bJmtqkUfks2w) - own promo / music / kids content (40% of titles)
-- [YoungBoy Never Broke Again](https://www.youtube.com/channel/UClW4jraMKz6Qj69lJf-tODA) - no shorts
-- [Mukta Art & Craft](https://www.youtube.com/channel/UC-K2dAF6o-4grg_HpUVNJVQ) - own promo / music / kids content (100% of titles)
-- [Libsyn](https://www.youtube.com/channel/UCkiisKG5LY_a6bazUHJgkZg) - posts about itself (60% of titles name the channel)
-- [JISOO](https://www.youtube.com/channel/UCRE-097LGtx_Zo7LrHvkycA) - off topic (20% of titles on topic)
-- [Hombale Films](https://www.youtube.com/channel/UCarJoVXH0T2pdtcHBu9J8Bw) - official / creator-owned
-- [ROSÉ](https://www.youtube.com/channel/UCBo1hnzxV9rz3WVsv__Rn1g) - off topic (0% of titles on topic)
-- [Fizzle Wop](https://www.youtube.com/channel/UCW24VzH4Np5j597p8yzfD8A) - own promo / music / kids content (60% of titles)
-- [Epitaph Records](https://www.youtube.com/channel/UCDE5Ezmxq1bNVak4lmkpCMw) - official / creator-owned
-- [GLITCH](https://www.youtube.com/channel/UCn_FAXem2-e3HQvmK-mOH4g) - off topic (0% of titles on topic)
-- [Chris Brown](https://www.youtube.com/channel/UCcYrdFJF7hmPXRNaWdrko4w) - off topic (20% of titles on topic)
-- [JoBlo Animation 4K](https://www.youtube.com/channel/UC2sxxXRBL5SgY0fI58BrOCA) - no shorts
-- [JYP Entertainment](https://www.youtube.com/channel/UCaO6TYtlC8U5ttz62hTrZgg) - official / creator-owned
-- [Sony Music South](https://www.youtube.com/channel/UCn4rEMqKtwBQ6-oEwbd4PcA) - official / creator-owned
-- [Clapper](https://www.youtube.com/channel/UCS2QQHRSkrTcMB9OHwwPUyg) - no shorts
-- [TBS](https://www.youtube.com/channel/UCgCudMsK-kxYxB2RgiS3bzQ) - official / creator-owned
-- [That Mexican OT](https://www.youtube.com/channel/UC4cvpsB_dAX8i5vdaBB-96w) - own promo / music / kids content (40% of titles)
-- [Lauris Beinerts](https://www.youtube.com/channel/UCc70aB6IfdZpR6mlTON1qjg) - off topic (0% of titles on topic)
-- [KATSEYE](https://www.youtube.com/channel/UCA61H4fWOMHikLcUFKyQUog) - posts about itself (100% of titles name the channel)
-- [FilmSpot Trailer](https://www.youtube.com/channel/UCWOSgEKGpS5C026lY4Y4KGw) - posts about itself (40% of titles name the channel)
-- [Tekashi 6ix9ine](https://www.youtube.com/channel/UCF6jRAgCbSanHolKt0Vt6Qw) - no shorts
-- [Screen Bites](https://www.youtube.com/channel/UCB4VaK5rjEZb5rfU-nptTvw) - off topic (0% of titles on topic)
-- [Good Morning America](https://www.youtube.com/channel/UCH1oRy1dINbMVp3UFWrKP0w) - official / creator-owned
-- [Arsenal](https://www.youtube.com/channel/UCpryVRk_VDudG8SHXgWcG0w) - off topic (0% of titles on topic)
-- [WoahThere](https://www.youtube.com/channel/UCi_4g2iz5W-I4A27i0M_cbA) - off topic (33% of titles on topic)
-- [Paarvathaa Entertainments](https://www.youtube.com/channel/UC6K1qpxFNxfK85DSLz5ubwQ) - own promo / music / kids content (40% of titles)
-- [ZayBang](https://www.youtube.com/channel/UCKf_a2trwlGUodOqs6-5Tkw) - own promo / music / kids content (60% of titles)
-- [Madman Films](https://www.youtube.com/channel/UCuF-f_kairxTjOyHSItrmtg) - official / creator-owned
-- [Tesla](https://www.youtube.com/channel/UC5WjFrtBdufl6CZojX3D8dQ) - off topic (0% of titles on topic)
-- [TGV Cinemas](https://www.youtube.com/channel/UCS0iQJmoV4Jajja_ZA8ES4g) - official / creator-owned
-- [Raouf Belkacemi](https://www.youtube.com/channel/UCnoN3upJZ1DPFgX9Y0CA8SA) - off topic (0% of titles on topic)
-- [Gourab Saha • 1 crore views • 7 minutes ago
-
-...](https://www.youtube.com/channel/UCKZ-GnkJDmARWCEmLVIsRWw) - no shorts
-- [Cup of Twitch](https://www.youtube.com/channel/UCMh5iADnTNpe1Do3572Ijww) - no shorts
+- [Visionary ](https://www.youtube.com/channel/UC-FHF3r5HO2igPIVLUlYdbA) - off topic (38% of titles on topic)
+- [Al Nash Comedy](https://www.youtube.com/channel/UCx8bsyQ9Vs4uWChlK6_ULvQ) - off topic (0% of titles on topic)
+- [AJ_Media](https://www.youtube.com/channel/UCdlv5xSWyXjXhSOgJqWvSBw) - off topic (0% of titles on topic)
+- [1991](https://www.youtube.com/channel/UCA0G8tBYDZi4pVbf-YWAbxw) - off topic (0% of titles on topic)
 - [TechScout](https://www.youtube.com/channel/UCV_ab2jTNAyEO5gx57RhOYA) - no shorts
-- [Frank Sinatra](https://www.youtube.com/channel/UCJtvg6ZFwzdFdtcHBqetvwg) - posts about itself (100% of titles name the channel)
-- [Phile♥️ ](https://www.youtube.com/channel/UCDcUoFSlpFiDLK4OZQOBw4g) - off topic (20% of titles on topic)
-- [America's Got Talent](https://www.youtube.com/channel/UCT2X19JJaJGUN7mrYuImANQ) - official / creator-owned
-- [Babyface Ray](https://www.youtube.com/channel/UCJPyo4ENRsY1zPwHRGA1iXg) - own promo / music / kids content (60% of titles)
-- [BlinkyPob](https://www.youtube.com/channel/UCIiNfDTPwfQjUYMrd3EkZ7A) - own promo / music / kids content (40% of titles)
-- [JONATHAN GAMING](https://www.youtube.com/channel/UCNoiWmvkDUL0q-6ECxNFH0Q) - own promo / music / kids content (40% of titles)
-- [Filmey Box](https://www.youtube.com/channel/UCJr8Wis6Ah8C0lam1_yofOg) - no shorts
-- [Jackson Krueger Sports](https://www.youtube.com/channel/UC9LrQByjJFCGqUgvylTiVLQ) - no shorts
-- [𝗗𝗜𝗔𝗠𝗢𝗡𝗗 𝗙𝗜𝗟𝗠](https://www.youtube.com/channel/UCaMBNaxNy1IMmnwI0bvB0MQ) - no shorts
+- [Motive Focus](https://www.youtube.com/channel/UCvN7q3vN_DrPOA8Afrc741w) - off topic (0% of titles on topic)
+- [LoL-Clips](https://www.youtube.com/channel/UCziCJVxoFRwZJblKSkUb_qw) - no shorts
+- [aha videoIN](https://www.youtube.com/channel/UCmO-jDLU-KUcweCzktuDsbg) - posts about itself (100% of titles name the channel)
+- [Fast Company](https://www.youtube.com/channel/UCqeXB2WsPdzcdCdP-bUc52g) - off topic (12% of titles on topic)
+- [five5tarforever](https://www.youtube.com/channel/UCbpRnlevz5_ZMsnqORgTltQ) - no shorts
+- [CO2](https://www.youtube.com/channel/UCjw7U9eUbkSB1Sc-nXGVvpg) - off topic (38% of titles on topic)
+- [TEDx Talks](https://www.youtube.com/channel/UCsT0YIqwnpJCM-mx7-gSA4Q) - posts about itself (100% of titles name the channel)
+- [Kbroda Tech](https://www.youtube.com/channel/UCoRjC6SRw3CCSct-ANiJ2PQ) - off topic (12% of titles on topic)
+- [Toto G](https://www.youtube.com/channel/UCELN4EzRwXMnDEG6qq74oaA) - no shorts
+- [Life Navigation](https://www.youtube.com/channel/UCDq9b2GH1QPxeUyPOkG8I2g) - off topic (12% of titles on topic)
+- [LoL Twitch Clips](https://www.youtube.com/channel/UCumW9PNedG_bpPM66tA2YKA) - no shorts
+- [AfricaOnNetflix](https://www.youtube.com/channel/UCzi3g9ade6lq-nGjShQOJJg) - off topic (12% of titles on topic)
+- [UD THING ](https://www.youtube.com/channel/UCh7uDaSMT0Ds_FIQ-erxdow) - off topic (25% of titles on topic)
+- [Huberman Protocols](https://www.youtube.com/channel/UCmnXYSM4TgUuFYcIj792aCA) - posts about itself (100% of titles name the channel)
+- [Milk Utters](https://www.youtube.com/channel/UCztUkY32uujBzxI-MgC5Y_w) - no shorts
+- [DankRank](https://www.youtube.com/channel/UCI7NIzc_ivOS0heF9Ck5EZw) - off topic (12% of titles on topic)
+- [Top Twitch Clips](https://www.youtube.com/channel/UCC__WoeRcRvMq2uGex4G6JA) - no shorts
+- [Ethan’s Hustle](https://www.youtube.com/channel/UCJ3sJStKagux6FZ7GsTzltA) - off topic (38% of titles on topic)
+- [MRecap](https://www.youtube.com/channel/UCmvzT20dcGGUxidC_JBXMLA) - no shorts
+- [Praemalorum](https://www.youtube.com/channel/UCOboAE9LUrLSv58awS2cLtA) - off topic (0% of titles on topic)
+- [Kenshi Yonezu  米津玄師](https://www.youtube.com/channel/UCUCeZaZeJbEYAAzvMgrKOPQ) - posts about itself (88% of titles name the channel)
+- [Atikur Rahman](https://www.youtube.com/channel/UCfYquz86pdKr3J41b3qvcnQ) - off topic (38% of titles on topic)
+- [The Extract](https://www.youtube.com/channel/UCUMa2HXT3N0ikG4WUYjypRg) - off topic (12% of titles on topic)
+- [Clapper](https://www.youtube.com/channel/UCS2QQHRSkrTcMB9OHwwPUyg) - no shorts
+- [The Raw Dose](https://www.youtube.com/channel/UCaIFkfd3ckCZpGM3WXV03jQ) - off topic (0% of titles on topic)
+- [TheGiantWorm](https://www.youtube.com/channel/UC8BKzv4LdVZ__CXrtGvqrlA) - no shorts
+- [MRVR](https://www.youtube.com/channel/UCHkatUsAhyi97cObK9XVJCA) - off topic (0% of titles on topic)
+- [alpergaga](https://www.youtube.com/channel/UCEpCxY2zgLQpRWjXtzHCVEg) - no shorts
+- [Yoyi](https://www.youtube.com/channel/UCOsHtCOLxQ_LtP0YYbwQCdw) - off topic (0% of titles on topic)
+- [Cinnamon Sleuth](https://www.youtube.com/channel/UCzn2KLIEVxnnGKFYVmYcA1w) - off topic (0% of titles on topic)
+- [Screen Bites](https://www.youtube.com/channel/UCB4VaK5rjEZb5rfU-nptTvw) - off topic (12% of titles on topic)
+- [Bugori](https://www.youtube.com/channel/UCkVQx3yc8Mpl2w-dT5k6DNw) - off topic (0% of titles on topic)
+- [Karabi arts academy](https://www.youtube.com/channel/UCq82qXqkt_nsL4KBvGkUx_A) - off topic (0% of titles on topic)
+- [TCGolfing](https://www.youtube.com/channel/UCYlmYySIlb6jNrD0jLsiqng) - off topic (0% of titles on topic)
+- [NLF SoHeL VloG](https://www.youtube.com/channel/UC3NlznSlTlfiNpUhfdJlTiw) - off topic (0% of titles on topic)
+- [Frank Sinatra](https://www.youtube.com/channel/UCJtvg6ZFwzdFdtcHBqetvwg) - posts about itself (88% of titles name the channel)
+- [Debate Analyzer](https://www.youtube.com/channel/UCFPwroj9NZ6-3UFQEKLzf7Q) - off topic (38% of titles on topic)
+- [JONATHAN GAMING](https://www.youtube.com/channel/UCNoiWmvkDUL0q-6ECxNFH0Q) - off topic (12% of titles on topic)
 - [Greats Goals](https://www.youtube.com/channel/UCoomov6ElX5DqY8Ecbr6eOw) - no shorts
+- [Tilly Norwood](https://www.youtube.com/channel/UC8hIW8kQ82m5ttKNIwuXQ9w) - posts about itself (88% of titles name the channel)
+- [Lessons in Meme Culture](https://www.youtube.com/channel/UCaHT88aobpcvRFEuy4v5Clg) - off topic (25% of titles on topic)
+- [Agent 00](https://www.youtube.com/channel/UCh2aTKSbIyxpnOsbHsmV-ig) - off topic (25% of titles on topic)
+- [Pokimane](https://www.youtube.com/channel/UChXKjLEzAB1K7EZQey7Fm1Q) - off topic (0% of titles on topic)
+- [Channel Interest](https://www.youtube.com/channel/UCxdq_LrEuMMbnwNp1jVjgww) - off topic (25% of titles on topic)
+- [Unclean-T](https://www.youtube.com/channel/UCCsqVPDwaGnbxFt0zDP6KHw) - off topic (12% of titles on topic)
+- [AMPNetwork](https://www.youtube.com/channel/UCETxFnOKqO0I8VqGTdy5OlQ) - off topic (38% of titles on topic)
+- [Sketch Veeru](https://www.youtube.com/channel/UCYg-lWSsMJnsMSpzXHHPw2w) - no shorts
+- [PlaqueBoyMax](https://www.youtube.com/channel/UCaSE0bK1P1twQzkPUkncjLQ) - no shorts
+- [PlaqueBoyMaxLive](https://www.youtube.com/channel/UCKDBMEtklUsdH-xJIyrBG7A) - off topic (25% of titles on topic)
+- [Lacy ](https://www.youtube.com/channel/UCeoZXkaJDtdTHafgoZeDcAA) - posts about itself (50% of titles name the channel)
+- [Star Sports](https://www.youtube.com/channel/UCmqfX0S3x0I3uwLkPdpX03w) - off topic (12% of titles on topic)
+- [aweena](https://www.youtube.com/channel/UC4SpXA5drIRM6g0N4myutcw) - no shorts
+- [The Streamer Awards](https://www.youtube.com/channel/UC87jv5_d-itM-I6oVTzmZog) - posts about itself (100% of titles name the channel)
+- [JacobYTPXD](https://www.youtube.com/channel/UCd7Uq8XF3tTjLhKCISVFu8w) - off topic (12% of titles on topic)
+- [Drill🇹🇹](https://www.youtube.com/channel/UCbJIqn2NttcTq1o-1UyoK5w) - off topic (0% of titles on topic)
+- [Trendy Anchor](https://www.youtube.com/channel/UCOlfSksnyGzL0tJn1XJ89OQ) - no shorts
+- [Funnyandpaid](https://www.youtube.com/channel/UCSFq2aMBwI7qoPJwmGJnRCw) - off topic (12% of titles on topic)
+- [Hunnid Beats](https://www.youtube.com/channel/UC7lqM2nXqI5LwYhq-j6Tw0A) - off topic (0% of titles on topic)
+- [Kovex Reports](https://www.youtube.com/channel/UCh9Sg_hFS2DUAMFPdEgGyMw) - no shorts
+- [Fahim Ahmed 365](https://www.youtube.com/channel/UCojWYosNUDzd9Hi0qruXqoA) - off topic (0% of titles on topic)
+- [Xylem class 9](https://www.youtube.com/channel/UCyp46tOP5f_eRfNi7ubdU8w) - off topic (0% of titles on topic)
+- [REAL SHAURYA ](https://www.youtube.com/channel/UClQolFontM3ZA7DEUWZGE8w) - off topic (12% of titles on topic)
+- [Snaddy](https://www.youtube.com/channel/UC9aUNRgrMcMiL5t7i3jx83g) - off topic (0% of titles on topic)
+- [D's vidz](https://www.youtube.com/channel/UCYBxViYmeQb3bvcfWu0pmfw) - off topic (0% of titles on topic)
+- [vortexiel](https://www.youtube.com/channel/UCnCePv3hDmdQXXA9aQQ4chw) - no shorts
+- [Web2App](https://www.youtube.com/channel/UCKFGFqwHJzmJhIlLAKz0t-w) - off topic (12% of titles on topic)
+- [Tidashipai](https://www.youtube.com/channel/UCwH4tapcl7ec9a_An-Sv3iQ) - no shorts
+- [icon](https://www.youtube.com/channel/UCheeSUhfXbQBdAv7LVXucyg) - no shorts
+- [Topboi Johnny live  ](https://www.youtube.com/channel/UCu3JcIk3kh7rVDNzHUeXBpQ) - own promo / music / kids content (88% of titles)
+- [Skills Academy](https://www.youtube.com/channel/UC8CCrPCIzgf2fK9n2ydslNQ) - off topic (0% of titles on topic)
+- [How To Guide](https://www.youtube.com/channel/UCS8rQiu5LWdH-csRf0ZK6DQ) - off topic (0% of titles on topic)
