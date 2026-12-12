@@ -79,7 +79,10 @@ def main(argv: list[str] | None = None) -> int:
     elif _is_channel(a.source):
         vids = youtube.list_channel_videos(a.source, max(a.videos * 3, 12))
         if not vids:
-            print("No long videos or streams found on that channel.")
+            print(f"No long videos or streams found for {a.source}.\n"
+                  "Check the handle (open the channel on YouTube and copy its address, e.g. "
+                  "https://www.youtube.com/@IShowSpeed). Channels that only post Shorts have "
+                  "nothing to clip.")
             return 1
         print("Clipping:")
         for v in vids[: a.videos]:

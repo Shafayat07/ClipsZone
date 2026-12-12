@@ -65,3 +65,8 @@ def test_facecam_tool_saves_rect_to_profile(tmp_path, monkeypatch):
     assert s.facecam_rect == (0.7, 0.05, 0.28, 0.32) and s.facecam_required
     assert facecam.main(["gtaplay", "--clear"]) == 0
     assert "facecam_rect" not in json.loads((tmp_path / "gtaplay.json").read_text(encoding="utf-8"))["overrides"]
+
+
+def test_facecam_tool_explains_a_missing_file(capsys):
+    assert facecam.main(["gtaplay", "path/to/their_stream.mp4"]) == 1
+    assert "Video not found" in capsys.readouterr().err
