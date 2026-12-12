@@ -27,7 +27,7 @@ const tri = v => v === '' ? null : v === 'true';
 const opts = () => ({style, n_clips: +$('#n-clips').value || 5, judge: $('#judge').value,
                      language: $('#lang').value.trim() || null,
                      jump_cuts: tri($('#o-jump').value), emoji: tri($('#o-emoji').value),
-                     censor: tri($('#o-censor').value),
+                     censor: tri($('#o-censor').value), hook_first: tri($('#o-hookfirst').value),
                      music: $('#o-music').value === 'none' ? '' : ($('#o-music').value || null),
                      profile: $('#profile').value || null});
 

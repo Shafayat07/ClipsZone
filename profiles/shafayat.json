@@ -10,9 +10,22 @@
     "captions": false,
     "watermark": "Shafa",
     "title_format": "sentence",
-    "title_emojis": ["💀", "🔥"],
-    "tags": ["#edit", "#movie", "#fyp"],
-    "hook": {"duration": 2.5, "font": "Anton", "size": 96, "uppercase": true},
-    "progress_bar": false
+    "title_emojis": [
+      "💀",
+      "🔥"
+    ],
+    "tags": [
+      "#edit",
+      "#movie",
+      "#fyp"
+    ],
+    "hook": {
+      "duration": 2.5,
+      "font": "Anton",
+      "size": 96,
+      "uppercase": true
+    },
+    "progress_bar": false,
+    "hook_first": true
   }
 }

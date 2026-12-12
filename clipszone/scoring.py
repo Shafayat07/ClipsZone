@@ -30,6 +30,7 @@ class Candidate:
     hashtags: list = field(default_factory=list)
     category: str = ""
     ai_score: float | None = None
+    teaser: list | None = None      # hook-first: [start, end] of the cold open (source time)
 
     @property
     def length(self) -> float:
@@ -81,6 +82,36 @@ def _snap(t: float, bounds: list[float], max_shift: float, prefer: str) -> float
         return max(before) if before else min(cands, key=lambda b: abs(b - t))
     after = [b for b in cands if b >= t]
     return min(after) if after else min(cands, key=lambda b: abs(b - t))
+
+
+def hook_first(c: Candidate, words: list[dict], min_len: float, max_len: float,
+               lead: float = 0.3, lo: float = 0.0) -> bool:
+    """Re-cut a clip to open on its payoff, then rewind to the set-up.
+
+    Output order: [peak - lead, payoff end] then [set-up start, peak - lead]. The set-up
+    runs straight into the frame the clip opened on, so when the Short loops the last frame
+    flows into the first. Sets c.start/c.end (the source span) and c.teaser. Returns False
+    (and leaves the clip alone) when there isn't enough set-up before the peak."""
+    p = c.peak
+    a = p - lead
+    target_end = p + 1.8
+    ends = [w["e"] for w in words if p + 1.2 <= w["e"] <= p + 2.6]
+    b = min(ends, key=lambda e: abs(e - target_end)) if ends else target_end
+    b = min(b, c.end + 1.0)
+    if b - a < 1.0:
+        return False
+    s = c.start
+    if b - s > max_len:
+        s = b - max_len
+    if b - s < min_len:
+        s = max(lo, b - min_len)
+    starts = [w["s"] for w in words if s <= w["s"] <= s + 1.5 and b - w["s"] >= min_len * 0.9]
+    if starts:
+        s = starts[0]                                  # don't open the set-up mid-word
+    if a - s < 2.0:
+        return False
+    c.start, c.end, c.teaser = round(s, 2), round(b, 2), [round(a, 2), round(b, 2)]
+    return True
 
 
 def pick_clips(curve: np.ndarray, used: dict[str, np.ndarray], n_clips: int,

@@ -43,6 +43,7 @@ class JobReq(BaseModel):
     jump_cuts: bool | None = None
     emoji: bool | None = None
     censor: bool | None = None
+    hook_first: bool | None = None
     music: str | None = None
     profile: str | None = None
 
@@ -69,7 +70,7 @@ def _submit(job: dict) -> dict:
 
 
 OPTION_KEYS = ("style", "n_clips", "min_len", "max_len", "judge", "language", "jump_cuts",
-               "emoji", "censor", "music", "profile")
+               "emoji", "censor", "hook_first", "music", "profile")
 
 
 def _opts(r) -> dict:
@@ -129,11 +130,11 @@ def create_batch(req: BatchReq):
 def upload(file: UploadFile = File(...), style: str = Form("auto"), n_clips: int = Form(5),
            judge: str = Form("auto"), language: str = Form(""), jump_cuts: str = Form(""),
            emoji: str = Form(""), censor: str = Form(""), music: str = Form(""),
-           profile: str = Form("")):
+           profile: str = Form(""), hook_first: str = Form("")):
     tri = lambda v: None if v == "" else v.lower() in ("1", "true", "on", "yes")  # noqa: E731
     req = JobReq(url="", style=style, n_clips=n_clips, judge=judge, language=language or None,
                  jump_cuts=tri(jump_cuts), emoji=tri(emoji), censor=tri(censor),
-                 music=music if music else None, profile=profile or None)
+                 hook_first=tri(hook_first), music=music if music else None, profile=profile or None)
     opts = _opts(req)
     name = re.sub(r"[^\w.\- ]", "_", pathlib.Path(file.filename or "video.mp4").name)
     job = pipeline.new_job({"type": "file", "name": pathlib.Path(name).stem}, opts)

@@ -6,10 +6,18 @@
     "facecam_required": true,
     "censor": true,
     "title_format": "streamer",
-    "title_emojis": ["😭", "💀", "🔥"],
-    "hook": {"font": "Anton", "size": 92},
+    "title_emojis": [
+      "😭",
+      "💀",
+      "🔥"
+    ],
+    "hook": {
+      "font": "Anton",
+      "size": 92
+    },
     "sfx_whoosh": true,
     "sfx_boom": true,
-    "zoom_punch": true
+    "zoom_punch": true,
+    "hook_first": true
   }
 }

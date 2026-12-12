@@ -127,7 +127,25 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     fc.append(f"[0:v]tpad=stop_mode=clone:stop_duration={span:.3f}[v0]")
     # Jump cuts: drop the silent pauses, then rebuild timestamps.
     vsrc, asrc = "v0", "0:a"
-    if len(keep) > 1:
+    if len(keep) > 1 and any(b[0] < a[1] - 1e-3 for a, b in zip(keep, keep[1:])):
+        # Out of order (hook-first cold open): trim each range and concatenate.
+        n = len(keep)
+        fc.append(f"[v0]fps={FPS},split={n}" + "".join(f"[vs{i}]" for i in range(n)))
+        if has_audio:
+            fc.append(f"[0:a]asplit={n}" + "".join(f"[as{i}]" for i in range(n)))
+        seg = ""
+        for i, (a, b) in enumerate(keep):
+            fc.append(f"[vs{i}]trim={a:.3f}:{b:.3f},setpts=PTS-STARTPTS[vk{i}]")
+            seg += f"[vk{i}]"
+            if has_audio:
+                fc.append(f"[as{i}]atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS[ak{i}]")
+                seg += f"[ak{i}]"
+        fc.append(f"{seg}concat=n={n}:v=1:a={1 if has_audio else 0}"
+                  + ("[vcut][acut]" if has_audio else "[vcut]"))
+        vsrc = "vcut"
+        if has_audio:
+            asrc = "acut"
+    elif len(keep) > 1:
         sel = _between(keep)
         fc.append(f"[v0]fps={FPS},select='{sel}',setpts=N/({FPS}*TB)[vcut]")
         vsrc = "vcut"

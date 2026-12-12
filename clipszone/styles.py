@@ -54,6 +54,7 @@ class Style:
     grade: float = 0.6             # colour grade strength 0..1 (contrast/saturation/sharpen)
     push_in: float = 0.05          # slow zoom across the whole clip (0.05 = ends 5% closer)
     flash: bool = False            # white flash on the impact moment
+    hook_first: bool = False       # open on the payoff, rewind to the set-up, loop the end
     shake: bool = False            # camera shake on the impact moment
     progress_bar: bool = False
     bar_color: str = "FF0050"

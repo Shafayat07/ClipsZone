@@ -18,7 +18,7 @@ from . import music as music_lib
 from .captions import bleep_ranges, build_ass, build_srt
 from .reframe import face_hint, plan as reframe_plan, probe, video_span
 from .render import render_clip, thumbnail
-from .scoring import Candidate, fuse, pick_clips
+from .scoring import Candidate, fuse, hook_first, pick_clips
 from .signals import audio as audio_sig
 from .signals import chat as chat_sig
 from .signals import comments as comments_sig
@@ -96,7 +96,8 @@ class Reporter:
 
 
 def style_overrides(opts: dict) -> dict:
-    o = {k: opts.get(k) for k in ("jump_cuts", "emoji", "censor") if opts.get(k) is not None}
+    o = {k: opts.get(k) for k in ("jump_cuts", "emoji", "censor", "hook_first")
+         if opts.get(k) is not None}
     if opts.get("music") is not None:
         o["music_mood"] = opts["music"]
     return o
@@ -363,6 +364,10 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                      index: int, style) -> dict:
     d = job_dir(job["id"])
     fit_to_video(c, src, offset)
+    if style.hook_first and not c.teaser:
+        cap = min(style.max_len, style.hard_cap or style.max_len)
+        vs, _ = video_span(src)
+        hook_first(c, words, min(style.min_len, cap), cap, lo=vs + offset)
     dur = c.end - c.start
     ls, le = c.start - offset, c.end - offset            # times inside `src`
     scenes = detect_scenes(src, ls, le)
@@ -379,12 +384,19 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     keep = [(0.0, dur)]
     if style.jump_cuts and len(rel) >= 4:
         keep = jump_cut_ranges(rel, dur, quiet_frames(src, ls, dur))
+    teaser_len = 0.0
+    if c.teaser:                                  # hook-first: cold open, then rewind
+        ta, tb = c.teaser[0] - c.start, c.teaser[1] - c.start
+        context = [(a, min(b, ta)) for a, b in keep if a < ta - 0.05]
+        keep = [(ta, tb)] + context
+        teaser_len = tb - ta
     out_dur = sum(b - a for a, b in keep)
     mapped = []
     for w in rel:
         s, e = map_time(w["s"], keep), map_time(min(w["e"], dur), keep)
         if s is not None:
-            mapped.append({"w": w["w"], "s": s, "e": e if e is not None else s + 0.25})
+            mapped.append({"w": w["w"], "s": s, "e": e if e is not None and e > s else s + 0.25})
+    mapped.sort(key=lambda w: w["s"])
 
     # punch-ins on the peak + the next-highest spike (not during the hook)
     seg = curve[int(c.start):int(c.end)]
@@ -392,13 +404,16 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     if seg.size:
         for k in np.argsort(seg)[::-1]:
             t = map_time(float(k), keep)
-            if t is None or t < 2.5 or t > out_dur - 1:
+            if t is None or t < max(2.5, teaser_len + 0.5) or t > out_dur - 1:
                 continue
             if all(abs(t - p) > 6 for p in punches):
                 punches.append(t)
             if len(punches) >= 2:
                 break
     boom = punches[0] if punches else None
+    if c.teaser:                                  # the impact is the opening frame
+        boom = min(0.3, teaser_len / 2)
+        punches = [boom] + punches[:1]
 
     stem = f"clip_{index + 1:02d}"
     ass_path, overlays = None, []
@@ -422,7 +437,8 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     clip.update({"index": index + 1, "file": out.name, "thumb": f"{stem}.jpg",
                  "srt": f"{stem}.srt", "txt": f"{stem}.txt", "layout": rplan.layout, "layout_note": rplan.note,
                  "style": style.key, "out_length": round(out_dur, 2),
-                 "jump_cuts": len(keep) - 1,
+                 "jump_cuts": len(keep) - 1 - (1 if c.teaser else 0),
+                 "hook_first": bool(c.teaser),
                  "music": track.to_dict() if track else None,
                  "transcript": " ".join(w["w"] for w in rel)[:1200],
                  "media": src.name, "offset": offset})

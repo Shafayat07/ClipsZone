@@ -40,6 +40,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--jump-cuts", dest="jump_cuts", action=argparse.BooleanOptionalAction, default=None)
     ap.add_argument("--emoji", action=argparse.BooleanOptionalAction, default=None)
     ap.add_argument("--censor", action=argparse.BooleanOptionalAction, default=None)
+    ap.add_argument("--hook-first", dest="hook_first", action=argparse.BooleanOptionalAction,
+                    default=None, help="open on the payoff, rewind to the set-up, loop the end")
     ap.add_argument("--music", default=None, help="music mood folder, or 'none'")
     ap.add_argument("--min-len", type=float, default=None)
     ap.add_argument("--max-len", type=float, default=None)
@@ -49,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
 
     opts = {"style": a.style, "n_clips": a.clips, "judge": a.judge, "language": a.language,
             "jump_cuts": a.jump_cuts, "emoji": a.emoji, "censor": a.censor,
-            "music": "" if a.music == "none" else a.music, "min_len": a.min_len,
+            "hook_first": a.hook_first, "music": "" if a.music == "none" else a.music, "min_len": a.min_len,
             "max_len": a.max_len, "profile": a.profile}
 
     sources: list[dict] = []

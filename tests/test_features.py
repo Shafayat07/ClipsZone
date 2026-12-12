@@ -198,6 +198,7 @@ def test_cli_with_profile_caps_length(tmp_path, monkeypatch):
     job = pipeline.load_job(job["id"])
     assert job["profile"] == "shafayat" and job["style_used"] == "edit"
     assert all(c["out_length"] <= 20.01 for c in job["clips"])
+    assert all(c["hook_first"] for c in job["clips"])     # the profile opens on the payoff
 
 
 def test_clip_is_kept_inside_the_real_video(tmp_path):
