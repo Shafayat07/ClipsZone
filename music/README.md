@@ -1,7 +1,16 @@
 # Music beds
 
-Drop audio files (`.mp3 .wav .m4a .ogg .flac`) into a mood folder. A style picks a random
-track from its folder, sets it well under the voice, and ducks it whenever someone talks.
+Drop audio files (`.mp3 .wav .m4a .ogg .flac`) into a mood folder. A style picks a track
+from its folder, sets it well under the voice, and ducks it whenever someone talks.
+
+The pick is not random: the same video and clip number always get the same track, and the
+clips of one video rotate through the folder. Each clip records which track it used (in the
+job and in the clip's upload `.txt`). If a style wants music and its folder is empty, the job
+warns loudly and renders without music.
+
+**Credits:** put a `LICENSES.txt` in the mood folder, one line per track, for example
+`monkeys_spinning.mp3: "Monkeys Spinning Monkeys" Kevin MacLeod (incompetech.com) CC BY 4.0`.
+The credit line is added to the clip's upload description automatically.
 
 | Folder   | Used by style        | What clipping channels typically use                    |
 |----------|----------------------|---------------------------------------------------------|

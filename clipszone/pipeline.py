@@ -14,6 +14,7 @@ from typing import Any
 import numpy as np
 
 from . import config, judge, llm, local_llm, profiles, youtube
+from . import music as music_lib
 from .captions import bleep_ranges, build_ass, build_srt
 from .reframe import face_hint, plan as reframe_plan, probe
 from .render import render_clip, thumbnail
@@ -88,6 +89,8 @@ class Reporter:
         if level != "debug":
             self.job["log"].append({"t": round(time.time(), 1), "msg": msg, "level": level})
             self.job["log"] = self.job["log"][-80:]
+        if level == "warn" and msg not in self.job.setdefault("warnings", []):
+            self.job["warnings"].append(msg)
         getattr(log, "warning" if level == "warn" else "info")("[%s] %s", self.job["id"], msg)
         save_job(self.job)
 
@@ -205,6 +208,9 @@ def _run(job: dict, rep: Reporter) -> None:
         job["profile"] = profile.key
         rep(f"Profile: {profile.name} (style {style_key}, {style.min_len:g}-{style.max_len:g}s"
             + (f", hard cap {style.hard_cap:g}s" if style.hard_cap else "") + ")")
+    no_music = music_lib.missing_warning(style.music_mood)
+    if no_music:
+        rep(no_music, level="warn")
     min_len = float(opts.get("min_len") or style.min_len)
     max_len = float(opts.get("max_len") or style.max_len)
     if style.hard_cap:
@@ -392,23 +398,44 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
         ass_path.write_text(ass_text, encoding="utf-8")
     bleeps = bleep_ranges(mapped) if style.censor else []
     out = d / f"{stem}.mp4"
+    track = music_lib.pick(style.music_mood, music_seed(job), index)
     render_clip(src, out, ls, le, rplan, style, ass_path, punches, boom,
-                keep=keep, overlays=overlays, bleeps=bleeps)
+                keep=keep, overlays=overlays, bleeps=bleeps,
+                music=track.path if track else None)
     thumbnail(out, (boom or out_dur / 2), d / f"{stem}.jpg")
 
     # exports: subtitles + upload text
     (d / f"{stem}.srt").write_text(build_srt(mapped, censor=style.censor), encoding="utf-8")
-    (d / f"{stem}.txt").write_text(f"TITLE:\n{c.title}\n\nDESCRIPTION:\n{c.caption}\n",
-                                   encoding="utf-8")
+    (d / f"{stem}.txt").write_text(upload_text(c, track), encoding="utf-8")
     (d / f"{stem}.words.json").write_text(json.dumps(words), encoding="utf-8")
     clip = c.to_dict()
     clip.update({"index": index + 1, "file": out.name, "thumb": f"{stem}.jpg",
                  "srt": f"{stem}.srt", "txt": f"{stem}.txt", "layout": rplan.layout,
                  "style": style.key, "out_length": round(out_dur, 2),
                  "jump_cuts": len(keep) - 1,
+                 "music": track.to_dict() if track else None,
                  "transcript": " ".join(w["w"] for w in rel)[:1200],
                  "media": src.name, "offset": offset})
     return clip
+
+
+def music_seed(job: dict) -> str:
+    """Stable per source video, so re-renders and re-runs pick the same tracks."""
+    v, src = job.get("video") or {}, job.get("source") or {}
+    return str(v.get("id") or src.get("url") or src.get("name") or job["id"])
+
+
+def upload_text(c: Candidate, track: "music_lib.Track | None") -> str:
+    """The upload pack: title, description (with the music credit) and a MUSIC section."""
+    desc = c.caption
+    music = "none"
+    if track is not None:
+        line = f"Music: {track.name}" + (f" - {track.credit}" if track.credit else "")
+        desc = f"{desc}\n\n{line}"
+        music = (f"{track.name} ({track.mood}/{track.path.name})\n"
+                 + (f"Credit: {track.credit}" if track.credit
+                    else "Credit: NOT FOUND - add this file to the folder's LICENSES.txt"))
+    return f"TITLE:\n{c.title}\n\nDESCRIPTION:\n{desc}\n\nMUSIC:\n{music}\n"
 
 
 def rerender(job: dict, index: int, changes: dict) -> dict:

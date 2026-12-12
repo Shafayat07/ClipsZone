@@ -3,27 +3,25 @@ zoom punches, music bed with ducking, SFX, bleeps, loudness normalisation (-14 L
 from __future__ import annotations
 
 import pathlib
-import random
 import subprocess
 
 from . import config
+from . import music as music_lib
 from .reframe import TOP_H, Plan
 from .sfx import ensure_sfx
 from .styles import Style
 
-AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".opus"}
+AUDIO_EXT = music_lib.AUDIO_EXT
 
 
 def _fesc(p: str) -> str:
     return "'" + p.replace("\\", "/").replace("'", r"'\''").replace(":", r"\:") + "'"
 
 
-def pick_music(mood: str) -> pathlib.Path | None:
-    if not mood:
-        return None
-    d = config.MUSIC_DIR / mood
-    tracks = [p for p in d.glob("*") if p.suffix.lower() in AUDIO_EXT] if d.exists() else []
-    return random.choice(tracks) if tracks else None
+def pick_music(mood: str, seed: str = "", index: int = 0) -> pathlib.Path | None:
+    """Deterministic track for a mood (see music.pick). Kept for callers of the old API."""
+    t = music_lib.pick(mood, seed, index)
+    return t.path if t else None
 
 
 def _between(ranges: list[tuple[float, float]]) -> str:
@@ -63,9 +61,11 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                 style: Style, ass_path: pathlib.Path | None, punch_times: list[float],
                 boom_time: float | None, keep: list[tuple[float, float]] | None = None,
                 overlays: list[dict] | None = None,
-                bleeps: list[tuple[float, float]] | None = None) -> pathlib.Path:
+                bleeps: list[tuple[float, float]] | None = None,
+                music: pathlib.Path | None | str = "auto") -> pathlib.Path:
     """start/end are times in `src`. `keep` (jump cuts) are clip-relative ranges to keep;
-    punch/boom/overlay/bleep times are in OUTPUT time (after jump cuts)."""
+    punch/boom/overlay/bleep times are in OUTPUT time (after jump cuts). `music` is the bed
+    to use: a path, None for no music, or "auto" for the style's mood (deterministic)."""
     W, H, FPS = config.OUT_W, config.OUT_H, config.OUT_FPS
     span = end - start
     keep = [(max(0.0, a), min(span, b)) for a, b in (keep or []) if b - a > 0.05]
@@ -117,7 +117,8 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
 
     # ---- audio ----
     mix = []
-    music = pick_music(style.music_mood)
+    if music == "auto":
+        music = pick_music(style.music_mood)
     if has_audio:
         mute = f",volume='if({_between(bleeps)}\\,0\\,1)':eval=frame" if bleeps else ""
         fc.append(f"[{asrc}]aresample=48000,highpass=f=70,"

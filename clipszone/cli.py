@@ -74,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     failed = 0
     for src in sources:
         job = pipeline.run_job(pipeline.new_job(src, dict(opts)))
+        for w in job.get("warnings", []):
+            print(f"\n!!! WARNING: {w}\n")
         if job["status"] != "done":
             print(f"FAILED: {job['error']}")
             failed += 1
@@ -88,7 +90,9 @@ def main(argv: list[str] | None = None) -> int:
             for key, ext in (("file", ".mp4"), ("srt", ".srt"), ("txt", ".txt")):
                 if c.get(key) and (jd / c[key]).exists():
                     shutil.copy2(jd / c[key], dest / (base + ext))
-            print(f"  [{c['score']:5.1f}] {c['out_length']:5.1f}s  {c['title']}")
+            m = c.get("music")
+            print(f"  [{c['score']:5.1f}] {c['out_length']:5.1f}s  {c['title']}"
+                  + (f"   [music: {m['name']}]" if m else ""))
         print(f"Saved {len(job['clips'])} Shorts to {dest.resolve()}\n")
     return 1 if failed == len(sources) else 0
 
