@@ -36,7 +36,17 @@ TRANSIENT = re.compile(r"confirm you.?re not a bot|sign in to confirm|http error
                        r"http error 403|http error 5\d\d|timed? ?out|connection (?:reset|aborted|refused)|"
                        r"remote end closed|temporarily unavailable|unable to download (?:video|webpage)",
                        re.I)
-BOT_CHECK = re.compile(r"confirm you.?re not a bot|sign in to confirm", re.I)
+BOT_CHECK = re.compile(r"confirm you.?re not a bot", re.I)
+# Videos that need a signed-in account: retrying never helps, only cookies do.
+LOGIN_ONLY = re.compile(r"confirm your age|age.restricted|inappropriate for some users|"
+                        r"members.only|join this channel|private video|this video is private", re.I)
+COOKIE_HELP = ("Sign in to YouTube in Firefox and run  $env:CLIPSZONE_COOKIES_FROM_BROWSER=\"firefox\"  "
+               "(PowerShell) before ClipsZone. Chrome/Edge on Windows lock their cookies, so use "
+               "Firefox, or export a cookies.txt and set CLIPSZONE_COOKIES_FILE to its path.")
+
+
+class NeedsLogin(RuntimeError):
+    """The video needs a signed-in YouTube account (age-restricted, members-only, private)."""
 
 
 def _retry(what: str, fn: Callable[[], Any]) -> Any:
@@ -48,12 +58,19 @@ def _retry(what: str, fn: Callable[[], Any]) -> Any:
             return fn()
         except Exception as e:  # noqa: BLE001
             msg = str(e)
+            if LOGIN_ONLY.search(msg):
+                kind = ("age-restricted" if re.search(r"age|inappropriate", msg, re.I)
+                        else "members-only" if re.search(r"member|join", msg, re.I) else "private")
+                cookies = config.COOKIES_FROM_BROWSER or config.COOKIES_FILE
+                raise NeedsLogin(
+                    f"{what}: this video is {kind} and needs a signed-in YouTube account. "
+                    + ("The browser cookies you set did not give access (is that browser signed "
+                       "in to an account that can watch it?)." if cookies else COOKIE_HELP)) from e
             if k == tries - 1 or not TRANSIENT.search(msg):
                 if BOT_CHECK.search(msg) and not (config.COOKIES_FROM_BROWSER or config.COOKIES_FILE):
                     raise RuntimeError(
                         f"{what}: YouTube asked to confirm you're not a bot (tried {k + 1}x). "
-                        "Sign in to YouTube in your browser and set CLIPSZONE_COOKIES_FROM_BROWSER="
-                        "chrome (or firefox/edge), then run again.") from e
+                        + COOKIE_HELP) from e
                 raise
             wait = config.YT_RETRY_WAIT * (2 ** k) + random.uniform(0, config.YT_RETRY_WAIT)
             log.warning("%s failed (%s) - retry %d/%d in %.0fs", what,

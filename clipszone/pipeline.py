@@ -126,7 +126,7 @@ def run_job(job: dict) -> dict:
         job["status"] = "error"
         job["error"] = f"{type(e).__name__}: {e}"
         rep(f"Failed: {e}", level="error")
-        log.error(traceback.format_exc())
+        log.debug(traceback.format_exc())      # the message above says what went wrong
     save_job(job)
     return job
 
@@ -154,6 +154,8 @@ def _run(job: dict, rep: Reporter) -> None:
             rep("Reading video info, heatmap and comments", 0.02)
             try:
                 info = youtube.fetch_info(url, with_comments=True)
+            except youtube.NeedsLogin:
+                raise
             except Exception as e:  # noqa: BLE001
                 rep(f"Comments unavailable ({e}); continuing", level="warn")
                 info = youtube.fetch_info(url, with_comments=False)

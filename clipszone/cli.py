@@ -84,22 +84,36 @@ def main(argv: list[str] | None = None) -> int:
                   "https://www.youtube.com/@IShowSpeed). Channels that only post Shorts have "
                   "nothing to clip.")
             return 1
-        print("Clipping:")
-        for v in vids[: a.videos]:
-            print(f"  - {v['title']}  ({v['views']:,} views)")
-            sources.append({"type": "youtube", "url": v["url"]})
+        # Try the best videos first; ones that need a login are skipped for the next one.
+        sources = [{"type": "youtube", "url": v["url"], "title": v["title"], "views": v["views"]}
+                   for v in vids]
     elif youtube.is_youtube_url(a.source):
         sources.append({"type": "youtube", "url": a.source})
     else:
         print(f"Not a file, channel or YouTube URL: {a.source}")
         return 1
 
-    failed = 0
+    channel = len(sources) > 1 or bool(sources and sources[0].get("title"))
+    want = a.videos if channel else len(sources)
+    failed = done = skipped = 0
     for src in sources:
+        if done >= want:
+            break
+        if src.get("title"):
+            print(f"\nClipping: {src['title']}  ({src['views']:,} views)")
+        src = {k: v for k, v in src.items() if k not in ("title", "views")}
         job = pipeline.run_job(pipeline.new_job(src, dict(opts)))
-        if not _report(job, a):
+        if channel and job["status"] != "done" and "needs a signed-in YouTube account" in (job["error"] or ""):
+            skipped += 1
+            print(f"  Skipped: {job['error'].split(': ', 2)[-1].split('. ')[0]} - trying the next video")
+            continue
+        if _report(job, a):
+            done += 1
+        else:
             failed += 1
-    return 1 if failed == len(sources) else 0
+    if channel and skipped and not done:
+        print("\nEvery video tried needs a signed-in account. " + youtube.COOKIE_HELP)
+    return 0 if done else 1
 
 
 def _report(job: dict, a) -> bool:

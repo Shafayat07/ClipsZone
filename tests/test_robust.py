@@ -138,3 +138,39 @@ def test_failed_job_resumes_without_redoing_work(tmp_path, monkeypatch):
     assert analysed == [1]                                     # audio analysed once
     assert first.stat().st_mtime_ns == mtime                    # finished clip kept as is
     assert any("Resuming" in e["msg"] for e in job["log"])
+
+
+def test_age_restricted_fails_at_once_with_login_advice(monkeypatch):
+    monkeypatch.setattr(config, "YT_RETRY_WAIT", 0)
+    monkeypatch.setattr(config, "COOKIES_FROM_BROWSER", "")
+    monkeypatch.setattr(config, "COOKIES_FILE", "")
+    calls = []
+
+    def age():
+        calls.append(1)
+        raise RuntimeError("ERROR: [youtube] x: Sign in to confirm your age. This video may be "
+                           "inappropriate for some users.")
+    with pytest.raises(youtube.NeedsLogin, match="age-restricted.*firefox"):
+        youtube._retry("Reading video info", age)
+    assert len(calls) == 1                                     # no pointless retries
+
+
+def test_channel_mode_skips_login_only_videos(monkeypatch, tmp_path, capsys):
+    from clipszone import cli, pipeline
+    monkeypatch.setattr(config, "JOBS_DIR", tmp_path)
+    vids = [{"url": f"https://youtu.be/v{i}", "title": f"Video {i}", "views": 10 - i} for i in range(4)]
+    monkeypatch.setattr(youtube, "list_channel_videos", lambda *a, **k: vids)
+    ran = []
+
+    def fake_run(job):
+        ran.append(job["source"]["url"])
+        if job["source"]["url"].endswith("v0"):
+            job.update(status="error", error="NeedsLogin: Reading video info: this video is "
+                       "age-restricted and needs a signed-in YouTube account. Sign in...")
+        else:
+            job.update(status="done", clips=[], video={"title": job["source"]["url"]})
+        return job
+    monkeypatch.setattr(pipeline, "run_job", fake_run)
+    assert cli.main(["https://www.youtube.com/@someone", "--videos", "1", "--out", str(tmp_path / "o")]) == 0
+    assert ran == ["https://youtu.be/v0", "https://youtu.be/v1"]
+    assert "trying the next video" in capsys.readouterr().out
