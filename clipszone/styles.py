@@ -65,6 +65,7 @@ class Style:
     captions: bool = True          # spoken-word captions (off for text-light edits)
     watermark: str = ""            # watermark text; drawn by the watermark renderer
     facecam_required: bool = False # streamer facecam must stay visible (see reframe)
+    facecam_rect: tuple = ()       # manual facecam (x, y, w, h) as 0..1 of the frame
     title_format: str = "pipe"     # pipe: "Hook | Name | Topic"; sentence; streamer
     title_emojis: tuple = ()       # emoji the title may end with (empty = by category)
 
@@ -170,7 +171,7 @@ def apply_overrides(s: Style, overrides: dict | None) -> Style:
             for kk, vv in v.items():
                 if hasattr(sub, kk):
                     setattr(sub, kk, vv)
-        elif k in ("tags", "title_emojis"):
+        elif isinstance(getattr(s, k), tuple) and isinstance(v, (list, tuple)):
             setattr(s, k, tuple(v))
         else:
             setattr(s, k, v)

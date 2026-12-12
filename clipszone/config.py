@@ -14,6 +14,10 @@ MUSIC_DIR = pathlib.Path(os.environ.get("CLIPSZONE_MUSIC", ROOT / "music"))
 WEB_DIR = ROOT / "web"
 STYLE_PROFILE = ROOT / "research" / "style_profile.json"
 PROFILES_DIR = pathlib.Path(os.environ.get("CLIPSZONE_PROFILES", ROOT / "profiles"))
+# Face detector for reframing: "yunet" (OpenCV DNN, finds side/down-looking and small faces)
+# or "haar" (older, faster, misses a lot). Falls back to haar if the model file is missing.
+FACE_DETECTOR = os.environ.get("CLIPSZONE_FACE_DETECTOR", "yunet")
+YUNET_MODEL = ASSETS_DIR / "models" / "face_detection_yunet_2023mar.onnx"
 
 # Speech-to-text (faster-whisper). "small" is a good speed/quality balance on CPU;
 # use "medium"/"large-v3" on a GPU. Set to "off" to disable.

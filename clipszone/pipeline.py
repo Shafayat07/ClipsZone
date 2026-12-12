@@ -366,7 +366,13 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     dur = c.end - c.start
     ls, le = c.start - offset, c.end - offset            # times inside `src`
     scenes = detect_scenes(src, ls, le)
-    rplan = reframe_plan(src, ls, dur, style.layout, scenes)
+    rplan = reframe_plan(src, ls, dur, style.layout, scenes,
+                         facecam_rect=tuple(style.facecam_rect) or None,
+                         facecam_required=style.facecam_required)
+    if rplan.note.startswith("FACECAM NOT FOUND"):
+        warns = job.setdefault("warnings", [])
+        if rplan.note not in warns:
+            warns.append(rplan.note)
     rel = [{"w": w["w"], "s": w["s"] - c.start, "e": w["e"] - c.start}
            for w in words if c.start <= w["s"] < c.end - 0.05]
 
@@ -414,7 +420,7 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     (d / f"{stem}.words.json").write_text(json.dumps(words), encoding="utf-8")
     clip = c.to_dict()
     clip.update({"index": index + 1, "file": out.name, "thumb": f"{stem}.jpg",
-                 "srt": f"{stem}.srt", "txt": f"{stem}.txt", "layout": rplan.layout,
+                 "srt": f"{stem}.srt", "txt": f"{stem}.txt", "layout": rplan.layout, "layout_note": rplan.note,
                  "style": style.key, "out_length": round(out_dur, 2),
                  "jump_cuts": len(keep) - 1,
                  "music": track.to_dict() if track else None,

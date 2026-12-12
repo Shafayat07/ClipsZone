@@ -8,6 +8,10 @@
     speaker, re-centred on every shot change
   * no faces -> crop that follows the motion (sports, gameplay) or BLUR_FIT
     (whole frame letterboxed over a blurred copy)
+
+Faces are found with OpenCV's YuNet DNN detector (catches faces turned sideways or down,
+small faces and faces under overlays, which the old Haar cascade missed). A channel profile
+can also pin the facecam rectangle by hand (`facecam_rect`), which always wins.
 """
 from __future__ import annotations
 
@@ -16,7 +20,13 @@ import pathlib
 import subprocess
 from dataclasses import dataclass, field
 
+import logging
+
 import numpy as np
+
+from . import config
+
+log = logging.getLogger(__name__)
 
 SAMPLE_W = 480
 TOP_H = 760          # facecam panel height in the split layout
@@ -30,6 +40,8 @@ class Plan:
     crop_segments: list = field(default_factory=list)   # [(t0, t1, x_left)] clip-relative
     cam_rect: tuple | None = None              # split: facecam (x, y, w, h); duo: top person
     game_rect: tuple | None = None             # split: gameplay;              duo: bottom person
+    zoom: float = 1.0                          # blur_fit: foreground zoom (crops the sides)
+    note: str = ""                             # why this layout (for warnings / the UI)
 
 
 def probe(path: pathlib.Path) -> dict:
@@ -56,14 +68,26 @@ def video_span(path: pathlib.Path) -> tuple[float, float]:
     return min(ts), max(ts)
 
 
-def _frames(path: pathlib.Path, start: float, dur: float, sw: int, sh: int, fps: float = 2):
+def _frames(path: pathlib.Path, start: float, dur: float, sw: int, sh: int, fps: float = 2,
+            color: bool = False):
     h = int(round(SAMPLE_W * sh / sw / 2) * 2)
+    ch = 3 if color else 1
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}",
            "-i", str(path), "-vf", f"fps={fps},scale={SAMPLE_W}:{h}", "-f", "rawvideo",
-           "-pix_fmt", "gray", "-"]
+           "-pix_fmt", "bgr24" if color else "gray", "-"]
     raw = subprocess.run(cmd, capture_output=True, check=True).stdout
-    n = len(raw) // (SAMPLE_W * h)
-    return np.frombuffer(raw[: n * SAMPLE_W * h], np.uint8).reshape(n, h, SAMPLE_W), fps
+    n = len(raw) // (SAMPLE_W * h * ch)
+    shape = (n, h, SAMPLE_W, 3) if color else (n, h, SAMPLE_W)
+    return np.frombuffer(raw[: n * SAMPLE_W * h * ch], np.uint8).reshape(shape), fps
+
+
+_yunet = None
+
+
+def _use_yunet() -> bool:
+    import cv2
+    return (config.FACE_DETECTOR == "yunet" and config.YUNET_MODEL.exists()
+            and hasattr(cv2, "FaceDetectorYN"))
 
 
 def _detector():
@@ -71,13 +95,34 @@ def _detector():
     return cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
 
 
+def _yunet_faces(img: np.ndarray) -> list[tuple[float, float, float, float]]:
+    global _yunet
+    import cv2
+    if _yunet is None:
+        _yunet = cv2.FaceDetectorYN.create(str(config.YUNET_MODEL), "", (320, 320), 0.6, 0.3, 50)
+    h, w = img.shape[:2]
+    _yunet.setInputSize((w, h))
+    _, faces = _yunet.detect(img)
+    if faces is None:
+        return []
+    return [(float(x + fw / 2), float(y + fh / 2), float(fw), float(fh)) for x, y, fw, fh in faces[:, :4]]
+
+
 def detect_faces(path: pathlib.Path, start: float, dur: float, sw: int, sh: int):
     """Per sampled frame: (t, [(cx, cy, w, h), ...] biggest first) in source pixels."""
     import cv2
-    frames, fps = _frames(path, start, dur, sw, sh)
-    det = _detector()
+    yunet = _use_yunet()
+    frames, fps = _frames(path, start, dur, sw, sh, color=yunet)
     scale = sw / SAMPLE_W
     out = []
+    if yunet:
+        for i, f in enumerate(frames):
+            boxes = [(x * scale, y * scale, w * scale, h * scale) for x, y, w, h in _yunet_faces(f)]
+            boxes.sort(key=lambda b: b[2] * b[3], reverse=True)
+            out.append((i / fps, boxes))
+        gray = np.stack([cv2.cvtColor(f, cv2.COLOR_BGR2GRAY) for f in frames]) if len(frames) else frames
+        return out, gray
+    det = _detector()
     for i, f in enumerate(frames):
         f = cv2.equalizeHist(f)
         faces = det.detectMultiScale(f, scaleFactor=1.12, minNeighbors=6, minSize=(18, 18))
@@ -161,12 +206,46 @@ def _per_shot(points: list[tuple[float, float]], bounds: list[float], crop_w: in
     return segs
 
 
+def _split_plan(cam: tuple, sw: int, sh: int, out_w: int, out_h: int, note: str) -> Plan:
+    g_aspect = out_w / (out_h - TOP_H)
+    gh = sh; gw = gh * g_aspect
+    if gw > sw:
+        gw = sw; gh = gw / g_aspect
+    return Plan("split", sw, sh, cam_rect=cam,
+                game_rect=(_ev((sw - gw) / 2), _ev((sh - gh) / 2), _ev(gw), _ev(gh)), note=note)
+
+
+def fit_rect(rect: tuple, aspect: float, sw: int, sh: int) -> tuple:
+    """Grow a rectangle (x, y, w, h) to `aspect` around its centre, inside the frame."""
+    x, y, w, h = rect
+    cx, cy = x + w / 2, y + h / 2
+    if w / h < aspect:
+        w = h * aspect
+    else:
+        h = w / aspect
+    if w > sw:
+        w, h = sw, sw / aspect
+    if h > sh:
+        h, w = sh, sh * aspect
+    x = float(np.clip(cx - w / 2, 0, sw - w))
+    y = float(np.clip(cy - h / 2, 0, sh - h))
+    return (_ev(x), _ev(y), _ev(w), _ev(h))
+
+
 def plan(path: pathlib.Path, start: float, dur: float, layout: str,
-         scenes: list[float] | None = None, out_w: int = 1080, out_h: int = 1920) -> Plan:
+         scenes: list[float] | None = None, out_w: int = 1080, out_h: int = 1920,
+         facecam_rect: tuple | None = None, facecam_required: bool = False) -> Plan:
+    """`facecam_rect` = (x, y, w, h) as fractions of the source frame, set once per streamer
+    in the channel profile. With `facecam_required`, a clip that can't keep the facecam on
+    screen is flagged in Plan.note instead of silently cropping it away."""
     info = probe(path)
     sw, sh = info["w"], info["h"]
     if sw / sh <= out_w / out_h + 0.02:            # already vertical
         return Plan("crop", sw, sh, [(0, dur, 0)])
+    if facecam_rect and layout in ("auto", "split", "crop"):
+        fx, fy, fw_, fh_ = facecam_rect
+        cam = fit_rect((fx * sw, fy * sh, fw_ * sw, fh_ * sh), out_w / TOP_H, sw, sh)
+        return _split_plan(cam, sw, sh, out_w, out_h, "facecam from profile")
     if layout == "blur_fit":
         return Plan("blur_fit", sw, sh)
     try:
@@ -194,14 +273,16 @@ def plan(path: pathlib.Path, start: float, dur: float, layout: str,
         spread = np.std([f[0] for f in fs]) / sw
         small = fw < sw * 0.13
         cornerish = (cx < sw * 0.33 or cx > sw * 0.67) or (cy > sh * 0.6 or cy < sh * 0.3)
-        if (small and cornerish and spread < 0.05) or layout == "split":
+        if (small and cornerish and spread < 0.05) or layout == "split" or facecam_required:
             cam = _rect_around(cx, cy, fw, out_w / TOP_H, sw, sh)
-            g_aspect = out_w / (out_h - TOP_H)
-            gh = sh; gw = gh * g_aspect
-            if gw > sw:
-                gw = sw; gh = gw / g_aspect
-            return Plan("split", sw, sh, cam_rect=cam,
-                        game_rect=(_ev((sw - gw) / 2), _ev((sh - gh) / 2), _ev(gw), _ev(gh)))
+            return _split_plan(cam, sw, sh, out_w, out_h, "facecam detected")
+
+    if facecam_required and layout in ("auto", "split", "crop"):
+        # A streamer profile: never crop the facecam away. Keep the whole frame instead.
+        msg = ("FACECAM NOT FOUND: kept the whole frame so the facecam stays visible. Set it once "
+               "with: python -m clipszone.facecam PROFILE VIDEO")
+        log.warning(msg)
+        return Plan("blur_fit", sw, sh, note=msg)
 
     if c["kind"] in ("single", "duo") and c["hit"] > 0.15 and layout in ("auto", "crop"):
         pts = [(t, b[0][0]) for t, b in faces if b]
@@ -213,4 +294,5 @@ def plan(path: pathlib.Path, start: float, dur: float, layout: str,
         if pts:
             return Plan("crop", sw, sh, _per_shot(pts, bounds, crop_w, sw))
         return Plan("crop", sw, sh, [(0, dur, _ev((sw - crop_w) / 2))])
-    return Plan("blur_fit", sw, sh)
+    # Nothing to follow: letterbox, but zoomed in so the picture isn't a thin strip.
+    return Plan("blur_fit", sw, sh, zoom=1.3 if layout == "auto" else 1.0)

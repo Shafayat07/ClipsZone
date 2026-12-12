@@ -53,7 +53,8 @@ def _video_chain(plan: Plan, W: int, H: int, src: str) -> str:
     return (f"[{src}]split=2[bgs][fgs];"
             f"[bgs]scale={W // 4}:{H // 4}:force_original_aspect_ratio=increase,crop={W // 4}:{H // 4},"
             f"gblur=sigma=12,eq=brightness=-0.12:saturation=1.25,scale={W}:{H}[bg];"
-            f"[fgs]scale={W}:-2:flags=lanczos[fg];"
+            + (f"[fgs]scale={int(W * plan.zoom) // 2 * 2}:-2:flags=lanczos,crop={W}:ih[fg];"
+               if plan.zoom > 1.01 else f"[fgs]scale={W}:-2:flags=lanczos[fg];") +
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[base]")
 
 
