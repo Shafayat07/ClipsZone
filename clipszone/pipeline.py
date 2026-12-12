@@ -1,9 +1,11 @@
 """The clipping pipeline: source -> signals -> best moments -> judged -> rendered Shorts."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import pathlib
+import re
 import shutil
 import threading
 import time
@@ -187,10 +189,18 @@ def _run(job: dict, rep: Reporter) -> None:
 
     # 3. Transcript for the whole video (if short enough / no captions) --------
     whisper_ok = config.WHISPER_MODEL != "off"
+    tkey = transcript_key(job, media)
+    hq: list[tuple[float, float]] = []          # spans transcribed with the main model
+    caption_words = bool(words)
     if not words and whisper_ok and duration <= WHISPER_FULL_MAX:
-        rep("Transcribing speech (Whisper)", 0.33)
+        # Short videos: the main model straight away. Longer ones: screen with the cheaper
+        # model; the clips that get rendered are re-done with the main model (step 7b).
+        model = config.WHISPER_MODEL if duration <= 180 else config.WHISPER_SCREEN_MODEL
+        rep(f"Transcribing speech (Whisper {model})", 0.33)
         try:
-            words = tr.transcribe(media, language=language, hint=info.get("language"))
+            words = transcribe_cached(tkey, media, 0, None, language, info.get("language"), model)
+            if model == config.WHISPER_MODEL:
+                hq.append((0.0, 1e12))
             language = language or tr.last_language
             rep(f"Transcript: {len(words)} words")
         except Exception as e:  # noqa: BLE001
@@ -250,17 +260,20 @@ def _run(job: dict, rep: Reporter) -> None:
         raise RuntimeError("No usable moments found")
     rep(f"Found {len(cands)} candidate moments using: {', '.join(used) or 'nothing'}")
 
-    # 6. Accurate words per candidate (Whisper on just the window) --------------
+    # 6. Words for candidates with none yet: YouTube captions are enough to judge a moment,
+    #    so Whisper (the cheaper screening model) only runs where there are no words.
     for i, c in enumerate(cands):
         have = [x for x in words if c.start - 3 <= x["s"] <= c.end + 3]
-        if whisper_ok and (not have or src["type"] == "youtube"):
+        if whisper_ok and not have:
             try:
                 rep(f"Transcribing candidate {i + 1}/{len(cands)}", 0.5 + 0.15 * i / len(cands), "debug")
-                fresh = tr.transcribe(media, max(0, c.start - 3), min(duration, c.end + 3), language,
-                                      hint=info.get("language"))
+                a, b = max(0, c.start - 3), min(duration, c.end + 3)
+                fresh = transcribe_cached(tkey, media, a, b, language, info.get("language"),
+                                          config.WHISPER_SCREEN_MODEL)
                 language = language or tr.last_language   # keep one language for the video
-                words = [w for w in words if not (c.start - 3 <= w["s"] <= c.end + 3)] + fresh
-                words.sort(key=lambda w: w["s"])
+                words = _splice(words, fresh, a, b)
+                if config.WHISPER_SCREEN_MODEL == config.WHISPER_MODEL:
+                    hq.append((a, b))
             except Exception as e:  # noqa: BLE001
                 whisper_ok = False
                 rep(f"Whisper unavailable ({type(e).__name__}); using YouTube captions", level="warn")
@@ -287,6 +300,25 @@ def _run(job: dict, rep: Reporter) -> None:
     for c in cands:
         if not style.beat_edit:
             enforce_cap(c, style.hard_cap)
+
+    # 7b. Accurate captions for the clips that will be rendered: the main Whisper model on
+    #     just those windows (cached), replacing caption / screening-model words there.
+    if whisper_ok and (style.captions or style.censor) and not style.mute_source:
+        for i, c in enumerate(cands):
+            a, b = max(0, c.start - 3), min(duration, c.end + 3)
+            if any(x <= a and b <= y for x, y in hq):
+                continue
+            try:
+                rep(f"Transcribing clip {i + 1}/{len(cands)} for captions", 0.68, "debug")
+                fresh = transcribe_cached(tkey, media, a, b, language, info.get("language"),
+                                          config.WHISPER_MODEL)
+                language = language or tr.last_language
+                words = _splice(words, fresh, a, b)
+                hq.append((a, b))
+            except Exception as e:  # noqa: BLE001
+                rep(f"Whisper unavailable ({type(e).__name__}); captions from "
+                    + ("YouTube captions" if caption_words else "the screening pass"), level="warn")
+                break
     used_hooks: set[str] = set()
     for c in cands:
         judge.write_text(c, words, info, job["video"].get("title", ""), job["video"].get("url", ""),
@@ -307,6 +339,52 @@ def _run(job: dict, rep: Reporter) -> None:
         clip = render_candidate(job, clip_src, offset, c, win, curve, af["silence"], i, style)
         job["clips"].append(clip)
         save_job(job)
+
+
+def _splice(words: list[dict], fresh: list[dict], a: float, b: float) -> list[dict]:
+    out = [w for w in words if not (a <= w["s"] <= b)] + fresh
+    out.sort(key=lambda w: w["s"])
+    return out
+
+
+def transcript_key(job: dict, media: pathlib.Path) -> str:
+    """Cache key for a source: the YouTube id, or a fingerprint of the file."""
+    vid = (job.get("video") or {}).get("id")
+    if vid:
+        return f"yt-{vid}"
+    try:
+        st = media.stat()
+        fp = f"{media.name}|{st.st_size}|{int(st.st_mtime)}"
+    except OSError:
+        fp = str(media)
+    return "file-" + hashlib.md5(fp.encode()).hexdigest()[:16]
+
+
+def transcribe_cached(key: str, media: pathlib.Path, start: float, end: float | None,
+                      language: str | None, hint: str | None, model: str) -> list[dict]:
+    """tr.transcribe with a per-video cache in config.CACHE_DIR/transcripts, so re-running
+    or resuming a job (or clipping the same video again) never transcribes twice."""
+    path = config.CACHE_DIR / "transcripts" / (re.sub(r"[^\w.-]", "_", key) + ".json")
+    entry = f"{model}|{start:.2f}|{'' if end is None else f'{end:.2f}'}|{language or ''}"
+    data = {}
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+    if entry in data:
+        tr.last_language = data[entry].get("language") or tr.last_language
+        return data[entry]["words"]
+    kw = {"hint": hint}
+    if model != config.WHISPER_MODEL:
+        kw["model"] = model
+    words = tr.transcribe(media, start, end, language, **kw)
+    data[entry] = {"words": words, "language": tr.last_language}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+    return words
 
 
 def enforce_cap(c: Candidate, cap: float) -> None:

@@ -137,7 +137,7 @@ def test_full_pipeline_podcast_with_everything(tmp_path, monkeypatch):
     text = ("so this money thing is fucking insane bro. no way he did that haha. "
             "i can't believe it honestly. ")
 
-    def fake_transcribe(path, start=0, end=None, language=None, hint=None):
+    def fake_transcribe(path, start=0, end=None, language=None, hint=None, **kw):
         out, t = [], 5.0
         while t < 115:
             for i, w in enumerate(text.split()[:9]):

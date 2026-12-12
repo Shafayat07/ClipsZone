@@ -25,6 +25,12 @@ FACE_MATCH_DOWNLOAD = os.environ.get("CLIPSZONE_FACE_MATCH_DOWNLOAD", "1") != "0
 # use "medium"/"large-v3" on a GPU. Set to "off" to disable.
 WHISPER_MODEL = os.environ.get("CLIPSZONE_WHISPER_MODEL", "small")
 WHISPER_DEVICE = os.environ.get("CLIPSZONE_WHISPER_DEVICE", "auto")
+# Cheaper model used to screen candidate moments; WHISPER_MODEL only re-transcribes the
+# clips that are actually rendered (for accurate captions). Set it equal to WHISPER_MODEL
+# (or empty) to use one model for everything.
+WHISPER_SCREEN_MODEL = os.environ.get("CLIPSZONE_WHISPER_SCREEN_MODEL", "base") or WHISPER_MODEL
+# Transcripts are cached per video here, so re-runs and resumed jobs don't re-transcribe.
+CACHE_DIR = pathlib.Path(os.environ.get("CLIPSZONE_CACHE", DATA_DIR / "cache"))
 
 # Who judges the candidate moments and writes hooks/titles:
 #   local  - built-in rules, free, offline (always available)

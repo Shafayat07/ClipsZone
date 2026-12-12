@@ -35,14 +35,23 @@ HOOK_WORDS = {
 }
 
 
-def _get_model():
+_models: dict = {}
+
+
+def _get_model(name: str | None = None):
+    """The faster-whisper model `name` (default config.WHISPER_MODEL), loaded once."""
     global _model
-    if _model is None:
+    name = name or config.WHISPER_MODEL
+    if name == config.WHISPER_MODEL and _model is not None:
+        return _model
+    if name not in _models:
         from faster_whisper import WhisperModel
         device = config.WHISPER_DEVICE
         compute = "int8" if device in ("cpu", "auto") else "float16"
-        _model = WhisperModel(config.WHISPER_MODEL, device=device, compute_type=compute)
-    return _model
+        _models[name] = WhisperModel(name, device=device, compute_type=compute)
+    if name == config.WHISPER_MODEL:
+        _model = _models[name]
+    return _models[name]
 
 
 # Languages Whisper writes without spaces between words. When it wrongly detects one of
@@ -76,19 +85,21 @@ def merge_tokens(raw: list[tuple[str, float, float]]) -> list[dict]:
 
 
 def transcribe(path: pathlib.Path, start: float = 0, end: float | None = None,
-               language: str | None = None, hint: str | None = None) -> list[dict]:
+               language: str | None = None, hint: str | None = None,
+               model: str | None = None) -> list[dict]:
     """Return [{'w': word, 's': start, 'e': end}] in source-time seconds.
 
     Only the [start, end] window is decoded, so clipping a 6-hour stream only
     transcribes the candidate moments, not the whole thing. `hint` is the video's
-    language from its metadata; it's used when Whisper's own detection looks wrong."""
+    language from its metadata; it's used when Whisper's own detection looks wrong.
+    `model` picks a different Whisper size (e.g. "base" to screen candidates cheaply)."""
     global last_language
     if config.WHISPER_MODEL == "off":
         raise RuntimeError("Whisper disabled")
     import subprocess
 
     import numpy as np
-    model = _get_model()
+    model = _get_model() if not model or model == config.WHISPER_MODEL else _get_model(model)
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{start:.3f}"]
     if end is not None:
         cmd += ["-t", f"{end - start:.3f}"]
