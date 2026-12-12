@@ -33,6 +33,15 @@ def _esc(text: str) -> str:
     return text.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
+_LATIN = re.compile(r"[0-9A-Za-z\u00C0-\u024F\u0400-\u04FF]")
+
+
+def renderable(w: str) -> bool:
+    """Words the caption fonts can draw. Chinese/Japanese/Korean etc. have no glyphs in
+    them and would leave holes in a line, so those words are left out of the captions."""
+    return bool(_LATIN.search(w or ""))
+
+
 def _clean_word(w: str, upper: bool) -> str:
     w = w.strip()
     w = re.sub(r"^[\"'“”]+|[\"'“”]+$", "", w)
@@ -290,6 +299,7 @@ def build_ass(style: Style, words: list[dict], clip_len: float, hook_text: str =
     `labels`: editor's text labels [{text, start, end}]; `chat`: a chat-replay card
     {start, end, msgs: [(author, text)]}; `seed` varies colours/effects between clips."""
     cs, hs = style.caption, style.hook
+    words = [w for w in words if renderable(w["w"])]
     overlays: list[dict] = []
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}", f"PlayResY: {height}",

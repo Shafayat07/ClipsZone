@@ -66,6 +66,24 @@ def _latin_share(text: str) -> float:
     return sum(ch.isascii() for ch in letters) / len(letters) if letters else 0.0
 
 
+MIN_WORD_PROB = 0.3          # drop words Whisper is guessing (crowd noise, other languages)
+
+
+def lock_language(detected: str | None, hint: str | None) -> str | None:
+    """The language to keep for the rest of a video. A no-space language (zh, ja, ...) is
+    only kept when the video itself is in one; otherwise one window of foreign crowd
+    speech would turn every later window into broken captions."""
+    if detected in NO_SPACE_LANGS and (hint is None or hint not in NO_SPACE_LANGS):
+        return None
+    return detected
+
+
+def keep_piece(prob: float | None, seg_no_speech: float, seg_logprob: float) -> bool:
+    if seg_no_speech > 0.6 and seg_logprob < -0.8:
+        return False
+    return prob is None or prob >= MIN_WORD_PROB
+
+
 def merge_tokens(raw: list[tuple[str, float, float]]) -> list[dict]:
     """Whisper word pieces -> words. A piece with no leading space continues the previous
     word (whisper marks word starts with a space); CJK characters stay separate."""
@@ -110,12 +128,17 @@ def transcribe(path: pathlib.Path, start: float = 0, end: float | None = None,
     def run(lang: str | None):
         segments, info = model.transcribe(audio, word_timestamps=True, vad_filter=True, language=lang)
         pieces = [(w.word, float(w.start) + start, float(w.end) + start)
-                  for seg in segments for w in (seg.words or [])]
+                  for seg in segments for w in (seg.words or [])
+                  if keep_piece(getattr(w, "probability", None),
+                                float(getattr(seg, "no_speech_prob", 0.0) or 0.0),
+                                float(getattr(seg, "avg_logprob", 0.0) or 0.0))]
         return pieces, getattr(info, "language", lang)
 
     pieces, lang = run(language)
     text = "".join(p[0] for p in pieces)
-    if language is None and lang in NO_SPACE_LANGS and _latin_share(text) > 0.5:
+    wrong = lang in NO_SPACE_LANGS and (_latin_share(text) > 0.5
+                                        or (hint and hint not in NO_SPACE_LANGS))
+    if language is None and wrong:
         # Detected e.g. Chinese but the words are mostly Latin letters: redo it properly.
         retry = hint if hint and hint not in NO_SPACE_LANGS else "en"
         log.info("Whisper detected %s but heard Latin text; re-transcribing as %s", lang, retry)

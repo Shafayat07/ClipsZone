@@ -11,6 +11,7 @@ import threading
 import time
 import traceback
 import uuid
+from dataclasses import replace as dc_replace
 from typing import Any
 
 import numpy as np
@@ -19,10 +20,12 @@ from . import config, judge, llm, local_llm, profiles, youtube
 from . import music as music_lib
 from .captions import bleep_ranges, build_ass, build_srt
 from .reframe import face_hint, plan as reframe_plan, probe, video_span
-from .render import render_clip, thumbnail
+from .render import look_for_mood, render_clip, thumbnail
 from .scoring import Candidate, fuse, hook_first, pick_clips
 from . import beatedit
 from . import fx as fx_lib
+from . import humor as humor_lib
+from .emoji import emoji_png
 from . import story as story_lib
 from . import textkit as tk
 from . import voiceover as vo_lib
@@ -239,10 +242,10 @@ def _run(job: dict, rep: Reporter) -> None:
         model = config.WHISPER_MODEL if duration <= 180 else config.WHISPER_SCREEN_MODEL
         rep(f"Transcribing speech (Whisper {model})", 0.33)
         try:
-            words = transcribe_cached(tkey, media, 0, None, language, info.get("language"), model)
+            words = transcribe_cached(tkey, media, 0, None, language, lang_hint(info), model)
             if model == config.WHISPER_MODEL:
                 hq.append((0.0, 1e12))
-            language = language or tr.last_language
+            language = language or tr.lock_language(tr.last_language, lang_hint(info))
             rep(f"Transcript: {len(words)} words")
         except Exception as e:  # noqa: BLE001
             whisper_ok = False
@@ -300,9 +303,9 @@ def _run(job: dict, rep: Reporter) -> None:
             try:
                 rep(f"Transcribing candidate {i + 1}/{len(cands)}", 0.5 + 0.15 * i / len(cands), "debug")
                 a, b = max(0, c.start - 3), min(duration, c.end + 3)
-                fresh = transcribe_cached(tkey, media, a, b, language, info.get("language"),
+                fresh = transcribe_cached(tkey, media, a, b, language, lang_hint(info),
                                           config.WHISPER_SCREEN_MODEL)
-                language = language or tr.last_language   # keep one language for the video
+                language = language or tr.lock_language(tr.last_language, lang_hint(info))   # keep one language for the video
                 words = _splice(words, fresh, a, b)
                 if config.WHISPER_SCREEN_MODEL == config.WHISPER_MODEL:
                     hq.append((a, b))
@@ -346,8 +349,8 @@ def _run(job: dict, rep: Reporter) -> None:
                 rep(f"Transcribing the story around clip {i + 1}/{len(cands)} "
                     f"({(win[1] - win[0]) / 60:.1f} min)", 0.69)
                 fresh = transcribe_cached(tkey, media, win[0], win[1], language,
-                                          info.get("language"), config.WHISPER_SCREEN_MODEL)
-                language = language or tr.last_language
+                                          lang_hint(info), config.WHISPER_SCREEN_MODEL)
+                language = language or tr.lock_language(tr.last_language, lang_hint(info))
                 words = _splice(words, fresh, win[0], win[1])
                 hq[:] = [(x, y) for x, y in hq if y <= win[0] or x >= win[1]]
             except Exception as e:  # noqa: BLE001
@@ -379,9 +382,9 @@ def _run(job: dict, rep: Reporter) -> None:
                 continue
             try:
                 rep(f"Transcribing clip {i + 1}/{len(cands)} for captions", 0.68, "debug")
-                fresh = transcribe_cached(tkey, media, a, b, language, info.get("language"),
+                fresh = transcribe_cached(tkey, media, a, b, language, lang_hint(info),
                                           config.WHISPER_MODEL)
-                language = language or tr.last_language
+                language = language or tr.lock_language(tr.last_language, lang_hint(info))
                 words = _splice(words, fresh, a, b)
                 hq.append((a, b))
             except Exception as e:  # noqa: BLE001
@@ -531,12 +534,21 @@ def transcript_key(job: dict, media: pathlib.Path) -> str:
     return "file-" + hashlib.md5(fp.encode()).hexdigest()[:16]
 
 
+def lang_hint(info: dict) -> str | None:
+    """The video's language for Whisper: its metadata, else English for a Latin-script title
+    (an English streamer abroad must not be transcribed as the crowd's language)."""
+    if info.get("language"):
+        return info["language"]
+    title = info.get("title") or ""
+    return "en" if title and tr._latin_share(title) > 0.8 else None
+
+
 def transcribe_cached(key: str, media: pathlib.Path, start: float, end: float | None,
                       language: str | None, hint: str | None, model: str) -> list[dict]:
     """tr.transcribe with a per-video cache in config.CACHE_DIR/transcripts, so re-running
     or resuming a job (or clipping the same video again) never transcribes twice."""
     path = config.CACHE_DIR / "transcripts" / (re.sub(r"[^\w.-]", "_", key) + ".json")
-    entry = f"{model}|{start:.2f}|{'' if end is None else f'{end:.2f}'}|{language or ''}"
+    entry = f"v2|{model}|{start:.2f}|{'' if end is None else f'{end:.2f}'}|{language or ''}"
     data = {}
     if path.exists():
         try:
@@ -685,6 +697,80 @@ def edit_layer(c: Candidate, keep: list[tuple], style, out_cap: float, skip_firs
     return keep, extra
 
 
+def humor_layer(job: dict, c: Candidate, style, extra: dict, keep: list[tuple], rel0: float,
+                words: list[dict], out_dur: float, index: int) -> dict:
+    """Comedy timing for one clip (humor.py): what kind of moment it is, from the words
+    around the peak, the chat that followed and viewers' comments, and the SFX, music cues
+    and reaction emoji that sell it. Adds the SFX to extra["sfx"]."""
+    empty = {"sfx": [], "cues": [], "emoji": None, "replace_boom": False, "kind": ""}
+    if not style.humor:
+        return empty
+    text = " ".join(w["w"] for w in words if c.peak - 6 <= w["s"] <= c.peak + 4)
+    card = c.chat or (c.story or {}).get("chat") or {}
+    chat = [m[-1] for m in card.get("msgs", [])]
+    quotes = [q["text"] for q in (c.quotes or [])]
+    kind = humor_lib.classify(" ".join([text, c.hook or ""]), chat, quotes)
+    variant = clip_variant(job, index)
+    impact = extra.get("impact")
+    if impact is None:
+        impact = map_time(c.peak - rel0, keep)
+    holds_end = max((h[1] for h in extra.get("holds", [])), default=impact or 0)
+    hp = humor_lib.plan(kind, impact, out_dur, hold=max(0.0, holds_end - (impact or 0)),
+                        variant=variant)
+    seed = music_seed(job)
+    for q in hp["cues"]:
+        t = music_lib.select(q["mood"], seed, index)
+        q["path"] = t.path if t else None
+        q["track"] = t.to_dict() if t else None
+    hp["cues"] = [q for q in hp["cues"] if q["path"]]
+    extra["sfx"] = extra.get("sfx", []) + hp["sfx"]
+    if kind:
+        log.info("Clip %d: %s moment -> %s", index + 1, kind,
+                 ", ".join([n for _, n in hp["sfx"]] + [q["mood"] + " music" for q in hp["cues"]]))
+    return hp
+
+
+def clip_variant(job: dict, index: int) -> int:
+    """Which edit variation a clip gets: differs between the clips of a batch, and the
+    batch of another video starts somewhere else."""
+    return index + int(hashlib.md5(music_seed(job).encode()).hexdigest(), 16) % 3
+
+
+def vary_style(style, job: dict, index: int):
+    """An editor doesn't make every Short the same: rotate the caption look (neon build-up,
+    word box, big 2-word pop) and its colours, and whether the replay plays."""
+    if not style.vary:
+        return style
+    v = clip_variant(job, index)
+    look = humor_lib.CAPTION_LOOKS[v % len(humor_lib.CAPTION_LOOKS)]
+    pal = list(style.caption.palette) or ["FFE600"]
+    cap = dc_replace(style.caption)
+    if look == "glow":
+        cap = dc_replace(cap, fx="glow", highlight_box=False)
+    elif look == "box":
+        cap = dc_replace(cap, fx="", highlight_box=True, highlight=pal[(v + 1) % len(pal)],
+                         words_per_chunk=3, pop=True)
+    else:
+        cap = dc_replace(cap, fx="", highlight_box=False, highlight=pal[v % len(pal)],
+                         words_per_chunk=2, size=int(cap.size * 1.15), pop=True)
+    return dc_replace(style, caption=cap, replay=style.replay and v % 3 != 2)
+
+
+def reaction_overlay(hp: dict, impact: float | None, out_dur: float) -> list[dict]:
+    """A big reaction emoji (💀 😭 🔥 😳) that pops on the moment."""
+    png = emoji_png(hp.get("emoji") or "") if hp.get("emoji") else None
+    if not png or impact is None or impact > out_dur - 1.0:
+        return []
+    size = 300
+    return [{"png": str(png), "start": round(impact + 0.05, 3), "end": round(min(impact + 1.4, out_dur), 3),
+             "x": (config.OUT_W - size) // 2, "y": int(config.OUT_H * 0.2), "size": size}]
+
+
+def cue_tracks(hp: dict) -> list[dict]:
+    return [{"mood": q["mood"], "at": q["at"], "dur": q["dur"], **(q["track"] or {})}
+            for q in hp.get("cues", [])]
+
+
 def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                      words: list[dict], curve: np.ndarray, silence: np.ndarray | None,
                      index: int, style) -> dict:
@@ -703,6 +789,13 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     dur = c.end - c.start
     ls, le = c.start - offset, c.end - offset            # times inside `src`
     scenes = detect_scenes(src, ls, le)
+    if not c.teaser:                                     # no flash of the shot before/after
+        head, tail = flash_frame_trim([t - ls for t in scenes], words, c, style.min_len)
+        if head or tail:
+            c.start, c.end = c.start + head, c.end - tail
+            dur = c.end - c.start
+            ls, le = c.start - offset, c.end - offset
+            scenes = [t for t in scenes if ls < t < le]
     rplan = reframe_plan(src, ls, dur, style.layout, scenes,
                          facecam_rect=tuple(style.facecam_rect) or None,
                          facecam_required=style.facecam_required)
@@ -723,8 +816,10 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
         keep = [(ta, tb)] + context
         teaser_len = tb - ta
     n_jump = len(keep) - 1 - (1 if c.teaser else 0)
+    style = vary_style(style, job, index)
     keep, extra = edit_layer(c, keep, style, style.hard_cap or (style.max_len + 6), False, c.start)
     out_dur = sum((k[1] - k[0]) / (k[2] if len(k) > 2 and k[2] else 1.0) for k in keep)
+    hp = humor_layer(job, c, style, extra, keep, c.start, words, out_dur, index)
     if not rel and style.captions:
         warns = job.setdefault("warnings", [])
         warns.append(f"Clip {index + 1}: no speech found in this moment, so it has no captions "
@@ -766,18 +861,23 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
         ass_path.write_text(ass_text, encoding="utf-8")
     bleeps = bleep_ranges(mapped) if style.censor else []
     out = d / f"{stem}.mp4"
-    track = clip_track(job, c, style, index, " ".join(w["w"] for w in rel), curve)
+    # music cues replace the full bed: music only where the moment lands
+    track = None if hp["cues"] else clip_track(job, c, style, index, " ".join(w["w"] for w in rel), curve)
+    overlays = overlays + reaction_overlay(hp, boom, out_dur)
     payoff_at = map_time(c.peak - c.start, keep)
     vo_info, vo_parts = make_voiceover(job, c, style, d, stem, out_dur, teaser_len, payoff_at)
+    look = look_for_mood(style.look, track.mood if track else music_lib.choose_mood(
+        "auto", " ".join(w["w"] for w in rel) + " " + (c.hook or ""), "", 0.0))
+    style = dc_replace(style, look=look, sfx_boom=style.sfx_boom and not hp["replace_boom"])
     render_clip(src, out, ls, le, rplan, style, ass_path, punches, boom,
                 keep=keep, overlays=overlays, bleeps=bleeps,
                 music=track.path if track else None, voiceover=vo_parts,
-                holds=extra["holds"], sfx_events=extra["sfx"])
+                holds=extra["holds"], sfx_events=extra["sfx"], music_cues=hp["cues"])
     thumbnail(out, (boom or out_dur / 2), d / f"{stem}.jpg")
 
     # exports: subtitles + upload text
     (d / f"{stem}.srt").write_text(build_srt(mapped, censor=style.censor), encoding="utf-8")
-    (d / f"{stem}.txt").write_text(upload_text(c, track), encoding="utf-8")
+    (d / f"{stem}.txt").write_text(upload_text(c, track, cue_tracks(hp)), encoding="utf-8")
     (d / f"{stem}.words.json").write_text(json.dumps(words), encoding="utf-8")
     clip = c.to_dict()
     clip.update({"index": index + 1, "file": out.name, "thumb": f"{stem}.jpg",
@@ -786,8 +886,9 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                  "jump_cuts": n_jump,
                  "hook_first": bool(c.teaser),
                  "edit_fx": {"impact": extra["impact"], "replay": bool(extra["tags"]),
-                             "quotes": len(extra["quotes"]), "chat_card": bool(extra["chat"])},
-                 "music": track.to_dict() if track else None,
+                             "quotes": len(extra["quotes"]), "chat_card": bool(extra["chat"]),
+                             "moment": hp["kind"], "sfx": [n for _, n in extra["sfx"]]},
+                 "music": track.to_dict() if track else None, "music_cues": cue_tracks(hp),
                  "voiceover": vo_info,
                  "transcript": " ".join(w["w"] for w in rel)[:1200],
                  "media": src.name, "offset": offset})
@@ -810,8 +911,10 @@ def render_story(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     s0, s1 = segs[0][0], segs[-1][1]
     ls, span = s0 - offset, s1 - s0
     keep = [(a - s0, b - s0) for a, b in segs]
+    style = vary_style(style, job, index)
     keep, extra = edit_layer(c, keep, style, style.max_len + 6, False, s0)
     out_dur = sum((k[1] - k[0]) / (k[2] if len(k) > 2 and k[2] else 1.0) for k in keep)
+    hp = humor_layer(job, c, style, extra, keep, s0, words, out_dur, index)
     cuts = [round(t, 3) for t in (map_time(a - s0, keep) for a, _ in segs[1:]) if t is not None]
     rel = [{"w": w["w"], "s": w["s"] - s0, "e": w["e"] - s0}
            for w in words if any(a <= w["s"] < b - 0.05 for a, b in segs)]
@@ -847,14 +950,17 @@ def render_story(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     ass_path.write_text(ass_text, encoding="utf-8")
     bleeps = bleep_ranges(mapped) if style.censor else []
     out = d / f"{stem}.mp4"
-    track = clip_track(job, c, style, index, " ".join(w["w"] for w in mapped), curve)
+    track = None if hp["cues"] else clip_track(job, c, style, index, " ".join(w["w"] for w in mapped), curve)
+    overlays = overlays + reaction_overlay(hp, boom, out_dur)
+    style = dc_replace(style, look=look_for_mood(style.look, track.mood if track else None),
+                       sfx_boom=style.sfx_boom and not hp["replace_boom"])
     render_clip(src, out, ls, ls + span, rplan, style, ass_path, punches, boom,
                 keep=keep, overlays=overlays, bleeps=bleeps,
                 music=track.path if track else None, transitions=trans,
-                holds=extra["holds"], sfx_events=extra["sfx"])
+                holds=extra["holds"], sfx_events=extra["sfx"], music_cues=hp["cues"])
     thumbnail(out, boom, d / f"{stem}.jpg")
     (d / f"{stem}.srt").write_text(build_srt(mapped, censor=style.censor), encoding="utf-8")
-    (d / f"{stem}.txt").write_text(upload_text(c, track), encoding="utf-8")
+    (d / f"{stem}.txt").write_text(upload_text(c, track, cue_tracks(hp)), encoding="utf-8")
     (d / f"{stem}.words.json").write_text(
         json.dumps([w for w in words if s0 - 3 <= w["s"] <= s1 + 3]), encoding="utf-8")
     clip = c.to_dict()
@@ -865,7 +971,8 @@ def render_story(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                  "story_info": {"moments": len(segs), "transitions": [k for _, k in trans],
                                 "chat_card": bool(chat),
                                 "label": labels[0]["text"] if labels else ""},
-                 "music": track.to_dict() if track else None, "voiceover": None,
+                 "music": track.to_dict() if track else None, "music_cues": cue_tracks(hp),
+                 "moment": hp["kind"], "voiceover": None,
                  "transcript": " ".join(w["w"] for w in mapped)[:1200],
                  "media": src.name, "offset": offset})
     return clip
@@ -903,6 +1010,7 @@ def render_beat_edit(job: dict, src: pathlib.Path, offset: float, c: Candidate,
         ass_path.write_text(ass_text, encoding="utf-8")
     out = d / f"{stem}.mp4"
     flashes = [t for t in e.cuts if e.tail_at is not None and t >= e.tail_at - 0.01]
+    style = dc_replace(style, look=look_for_mood(style.look, track.mood if track else "phonk"))
     render_clip(src, out, ls, le, rplan, style, ass_path, [], e.punch_at,
                 keep=e.keep, overlays=overlays, music=track.path if track else None,
                 pulses=e.pulses, flashes=flashes, tail_at=e.tail_at)
@@ -989,6 +1097,29 @@ def fit_to_video(c: Candidate, src: pathlib.Path, offset: float) -> None:
         raise RuntimeError("The downloaded video for this clip is too short")
 
 
+FLASH = 1.2      # seconds: a camera cut this close to the clip's edge leaves a flash frame
+
+
+def flash_frame_trim(scenes_rel: list[float], words: list[dict], c: Candidate,
+                     min_len: float) -> tuple[float, float]:
+    """(head, tail) seconds to drop so the clip starts and ends on a camera cut instead of
+    flashing a fraction of a second of the neighbouring shot. Never cuts into a word."""
+    dur = c.end - c.start
+    spoken = [(w["s"] - c.start, w["e"] - c.start) for w in words
+              if w["e"] > c.start and w["s"] < c.end]
+    head = 0.0
+    for t in sorted(scenes_rel):
+        if 0.05 < t <= FLASH and all(s >= t - 0.05 for s, _ in spoken):
+            head = t
+    tail = 0.0
+    for t in sorted(scenes_rel, reverse=True):
+        if dur - FLASH <= t < dur - 0.05 and all(e <= t + 0.05 for _, e in spoken):
+            tail = dur - t
+    if dur - head - tail < min(min_len, dur) - 2 * FLASH:
+        return 0.0, 0.0
+    return round(head, 3), round(tail, 3)
+
+
 def clip_track(job: dict, c: Candidate, style, index: int, text: str = "",
                curve: np.ndarray | None = None) -> "music_lib.Track | None":
     """The music bed for one clip: the style's mood, or for "auto" the mood of this clip
@@ -1000,8 +1131,10 @@ def clip_track(job: dict, c: Candidate, style, index: int, text: str = "",
         energy = float(np.clip(curve[i], 0, 1))
     mood = music_lib.choose_mood(style.music_mood, " ".join([text, c.hook or "", c.title or ""]),
                                  style.music_default, energy, tuple(style.music_moods))
-    if style.beat_edit and mood not in ("phonk", "hype", "epic"):
+    if style.beat_edit and mood not in ("phonk", "hype", "epic", "funk"):
         mood = "phonk"
+    if mood == "phonk" and not music_lib.tracks("phonk") and style.vary_music:
+        mood = ("phonk", "funk")[clip_variant(job, index) % 2]   # drift phonk / funk montagem
     track = music_lib.select(mood, music_seed(job), index)
     if track is not None:
         log.info("Clip %d music: %s (%s%s)", index + 1, track.name, track.mood,
@@ -1015,7 +1148,7 @@ def music_seed(job: dict) -> str:
     return str(v.get("id") or src.get("url") or src.get("name") or job["id"])
 
 
-def upload_text(c: Candidate, track: "music_lib.Track | None") -> str:
+def upload_text(c: Candidate, track: "music_lib.Track | None", cues: list[dict] | None = None) -> str:
     """The upload pack: title, description (with the music credit) and a MUSIC section."""
     desc = c.caption
     music = "none"
@@ -1025,6 +1158,18 @@ def upload_text(c: Candidate, track: "music_lib.Track | None") -> str:
         music = (f"{track.name} ({track.mood}/{track.path.name})\n"
                  + (f"Credit: {track.credit}" if track.credit
                     else "Credit: NOT FOUND - add this file to the folder's LICENSES.txt"))
+    elif cues:
+        seen, lines, info = set(), [], []
+        for q in cues:
+            if q.get("name") in seen:
+                continue
+            seen.add(q.get("name"))
+            lines.append(f"Music: {q.get('name')}" + (f" - {q['credit']}" if q.get("credit") else ""))
+            info.append(f"{q.get('name')} ({q['mood']}, at {q['at']:.1f}s for {q['dur']:.1f}s)\n"
+                        + (f"Credit: {q['credit']}" if q.get("credit")
+                           else "Credit: NOT FOUND - add this file to the folder's LICENSES.txt"))
+        desc = desc + "\n\n" + "\n".join(lines)
+        music = "\n".join(info)
     return f"TITLE:\n{c.title}\n\nDESCRIPTION:\n{desc}\n\nMUSIC:\n{music}\n"
 
 

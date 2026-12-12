@@ -40,7 +40,7 @@ is available, but only if you choose it.
 | **Streamer Clip** | auto-detected facecam on top, gameplay below; a **story edit** (below) when there is enough speech around the moment; glowing build-up captions with neon key words; whoosh + boom; punch-in, shake and flash on the peak; swears bleeped by default |
 | **Story Edit** | one Short told from several moments of the stream (set-up → the moment → aftermath), 30–55 s: glowing word-by-word captions with 1–2 neon key words per line, red/cyan pop on new words, the stream's real **chat replay** as a card with a label of what chat spammed (`*CHAT : BUY FOR RUDI*`), glitch / whip / green light-leak transitions where the story jumps ahead, vignette, fade to black |
 | **Podcast (Hormozi)** | face-tracked crop, or both people stacked for a two-person shot; 1–2 huge words with a green highlight; colour emoji; **jump cuts** remove the pauses |
-| **Movie / Series** | scene over a blurred background; "Part 1"-style condensed title; clean subtitles; sad/phonk bed; progress bar |
+| **Movie / Series** | full-screen crop that follows the actor in each shot (scene over blur when nobody's on screen); "Part 1"-style title; big subtitles; a colour look and music matched to the scene (sad = cold and faded, tense = dark teal, epic = teal-orange, funny = warm); film grain, vignette; never flashes a frame of the next shot |
 | **Funny / Meme** | comic font (Komika-style), colour emoji, boom on the punchline, goofy music |
 | **Hype Edit** | crop that follows the action, condensed caps, phonk bed, punch-ins, progress bar |
 | **Movie Edit (skslayed)** | full-frame crop, dialogue replaced by one phonk track, shots cut on the beat, slow-mo + freeze on the punchline, black & white "sigma" tail of the main character, one hook line, 13–19 s. Never picked by Auto; choose it or use a profile |
@@ -72,6 +72,24 @@ is available, but only if you choose it.
    - **Chat card:** when the stream has chat replay, the real messages appear on plain
      clips too, with what chat spammed.
    Overlays are kept off the freeze and the replay so they never cover the punchline.
+
+   **Comedy timing** (Streamer, Story and Meme): ClipsZone reads the words around the
+   moment, the chat that followed and the comments, decides what kind of moment it is
+   (funny, fail, hype, shock, sad) and edits it like a human editor would. Instead of one
+   music bed under everything, the talking stays clean and the sound lands on the moment:
+   - **funny:** boing or record scratch, then a few seconds of goofy music, 💀/😭/😂
+   - **fail:** record scratch + sad trombone, then the "sad violin" joke, 😭
+   - **hype:** riser + air horn and the beat drops on the play (trap, drift phonk or
+     Brazilian funk), 🔥/🥶/🐐
+   - **shock:** tension music building up to it, then "dun dun dun" or a scratch, 😳/😱
+   - **sad:** a slow piano bed
+
+   **Every clip is different:** each clip of a batch gets its own recipe for its moment,
+   its own caption look (neon build-up, word box, or big 2-word pop) and colours, its own
+   reaction emoji and track, and the replay is skipped on some. Phonk edits alternate drift
+   phonk and funk montagem tracks.
+
+   **Dark footage** (night IRL streams) is brightened automatically.
 
 5. **Review and tweak** in the browser: watch each clip with its score and why it was
    picked, edit the hook or title, switch style, re-render, and download the video, the
@@ -306,6 +324,7 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 | `clipszone/beatedit.py` | skslayed beat-synced edits |
 | `clipszone/story.py` | story edits: picks the moments, chat card + label, transitions |
 | `clipszone/fx.py` | funny/hype layer: impact freeze, instant replay, viewer comment stickers |
+| `clipszone/humor.py` | comedy timing: moment kind, SFX + music-cue recipes, per-clip variety |
 | `clipszone/voiceover.py` | optional local TTS voiceover |
 | `clipszone/music.py` | music library: deterministic picks + licence credits |
 | `clipszone/musicgen.py` | ClipsZone's own copyright-free music, synthesised per mood |
@@ -319,10 +338,10 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 python -m pytest
 ```
 
-The 98 tests (one is skipped unless the Kokoro voice model is installed) cover signal
+The 104 tests (one is skipped unless the Kokoro voice model is installed) cover signal
 parsing, clip selection, captions, emoji, censoring, jump cuts, chunked audio analysis,
 auto style, the built-in and Ollama judges, profiles and titles, music tracking, facecam
-detection, the edit effects, hook-first, voiceover, beat edits, story edits, the impact/replay/comment layer, retries, the transcript
+detection, the edit effects, hook-first, voiceover, beat edits, story edits, the impact/replay/comment layer, comedy timing and variety, retries, the transcript
 cache, resuming, the command line, and full end-to-end renders.
 
 ## Use it responsibly

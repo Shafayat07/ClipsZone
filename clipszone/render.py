@@ -59,6 +59,49 @@ def _video_chain(plan: Plan, W: int, H: int, src: str) -> str:
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1[base]")
 
 
+# Colour looks (ffmpeg filters). "auto" in a style is resolved per clip by look_for_mood().
+LOOKS = {
+    "cinema": "colorbalance=rs=-0.06:bs=0.07:rh=0.07:gh=0.01:bh=-0.07,eq=contrast=1.1:saturation=1.05",
+    "sad": "colorbalance=rs=-0.04:bs=0.08:bm=0.04:rh=-0.02:bh=0.03,eq=saturation=0.72:contrast=1.04:brightness=-0.02",
+    "suspense": "colorbalance=rs=-0.06:gs=0.03:bs=0.09:rm=-0.03,eq=saturation=0.68:contrast=1.16:brightness=-0.05",
+    "epic": "colorbalance=rs=-0.08:bs=0.09:rh=0.1:gh=0.02:bh=-0.09,eq=contrast=1.18:saturation=1.12",
+    "warm": "colorbalance=rm=0.05:bm=-0.04:rh=0.04:bh=-0.03,eq=saturation=1.22:brightness=0.02",
+    "punchy": "eq=contrast=1.2:saturation=1.28,colorbalance=rs=-0.03:bs=0.04:rh=0.04:bh=-0.03",
+    "chill": "colorbalance=rm=0.04:bm=-0.02,curves=all='0/0.05 1/0.97',eq=saturation=0.92",
+}
+MOOD_LOOK = {"sad": "sad", "suspense": "suspense", "epic": "epic", "funny": "warm",
+             "hype": "punchy", "phonk": "punchy", "chill": "chill"}
+
+
+def look_for_mood(look: str, mood: str | None) -> str:
+    """Resolve a style's look: "auto" follows the clip's music mood (cinema when it has none)."""
+    if look != "auto":
+        return look
+    return MOOD_LOOK.get(mood or "", "cinema")
+
+
+def brightness(src: pathlib.Path, start: float, span: float, n: int = 5) -> float | None:
+    """Average luma (0..255) of a few frames of the clip, or None if it can't be read."""
+    import numpy as np
+    vals = []
+    for k in range(n):
+        t = start + span * (k + 0.5) / n
+        r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{t:.3f}", "-i", str(src),
+                            "-frames:v", "1", "-vf", "scale=48:48,format=gray", "-f", "rawvideo", "-"],
+                           capture_output=True)
+        if r.returncode == 0 and r.stdout:
+            vals.append(float(np.frombuffer(r.stdout, np.uint8).mean()))
+    return sum(vals) / len(vals) if vals else None
+
+
+def exposure_fix(luma: float | None) -> str:
+    """Lift dark footage (night IRL streams) so viewers can see what's happening."""
+    if luma is None or luma >= 52:
+        return ""
+    gamma = min(1.85, (80.0 / max(luma, 18)) ** 0.6)
+    return f"eq=gamma={gamma:.2f}:contrast=1.06:saturation=1.1"
+
+
 def _env(t0: float, rise: float, hold: float, fall: float) -> str:
     """ffmpeg expression: 0 -> 1 eased in over `rise`, held, eased out over `fall`."""
     up = f"clip((t-{t0:.3f})/{rise:.3f}\\,0\\,1)"
@@ -135,8 +178,12 @@ def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
         parts.append(f"eq=brightness='0.28*min(1\\,{fl})':eval=frame")
     if tail_at is not None:
         parts.append(f"eq=saturation=0.08:contrast=1.35:brightness=-0.04:enable='gte(t\\,{tail_at:.3f})'")
+    if style.look in LOOKS:
+        parts.append(LOOKS[style.look])
     if g > 0:
         parts.append(f"unsharp=5:5:{0.6 * g:.2f}")
+    if style.grain > 0:
+        parts.append(f"noise=c0s={int(4 + 10 * min(1.0, style.grain))}:c0f=t")
     if style.vignette:
         parts.append("vignette=angle=PI/5")
     if style.fade_out > 0 and dur > style.fade_out * 2:
@@ -197,13 +244,16 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                 flashes: list[float] | None = None, tail_at: float | None = None,
                 transitions: list[tuple[float, str]] | None = None,
                 holds: list[tuple[float, float, float]] | None = None,
-                sfx_events: list[tuple[float, str]] | None = None) -> pathlib.Path:
+                sfx_events: list[tuple[float, str]] | None = None,
+                music_cues: list[dict] | None = None) -> pathlib.Path:
     """start/end are times in `src`. `keep` are clip-relative ranges to keep, in output order:
     (a, b) or (a, b, speed) - speed 0.5 is slow motion, speed 0 freezes frame a for b - a s;
     punch/boom/overlay/bleep times are in OUTPUT time (after jump cuts). `music` is the bed
     to use: a path, None for no music, or "auto" for the style's mood (deterministic).
     `voiceover`: [{"wav": path, "at": output seconds, "dur": seconds}]; the clip audio and
-    music are ducked by style.vo_duck_db while it speaks."""
+    music are ducked by style.vo_duck_db while it speaks. `music_cues`: short music
+    stings [{"path", "at", "dur", "db"}] (output seconds) that play on part of the clip
+    only, e.g. goofy music after a funny moment (see humor.py)."""
     W, H, FPS = config.OUT_W, config.OUT_H, output_fps(style, src)
     span = end - start
     segs = [(max(0.0, k[0]), min(span, k[1]) if (len(k) < 3 or k[2]) else k[1],
@@ -272,6 +322,10 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
         plan = remap_crop(plan, segs)
     fc.append(_video_chain(plan, W, H, vsrc))
     cur = "base"
+    lift = exposure_fix(brightness(src, start, span)) if style.auto_exposure else ""
+    if lift:
+        fc.append(f"[{cur}]{lift}[lit]")
+        cur = "lit"
 
     fx = motion_fx(style, punch_times, boom_time, dur, W, H, pulses, flashes, tail_at, transitions,
                    holds)
@@ -303,6 +357,7 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     if music == "auto":
         music = pick_music(style.music_mood)
     vo = [v for v in (voiceover or []) if v["at"] < dur]
+    cues = [q for q in (music_cues or []) if q.get("path") and q["at"] < dur - 1.0]
     duck = ""
     if vo:
         k = 10 ** (style.vo_duck_db / 20)
@@ -312,7 +367,9 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
         mute = f",volume='if({_between(bleeps)}\\,0\\,1)':eval=frame" if bleeps else ""
         fc.append(f"[{asrc}]aresample=48000,highpass=f=70,"
                   f"acompressor=threshold=0.125:ratio=3:attack=10:release=200{mute}{duck}[voice0]")
-        fc.append("[voice0]asplit=2[voice][sc]" if music else "[voice0]anull[voice]")
+        n_sc = (1 if music else 0) + len(cues)
+        fc.append(f"[voice0]asplit={n_sc + 1}[voice]" + "".join(f"[sc{k}]" for k in range(n_sc))
+                  if n_sc else "[voice0]anull[voice]")
         mix.append("[voice]")
     if music:
         inputs += ["-stream_loop", "-1", "-i", str(music)]
@@ -320,11 +377,25 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                  f"afade=t=in:d=0.4,afade=t=out:st={max(dur - 1.2, 0):.3f}:d=1.2{duck}")
         if use_audio:
             fc.append(chain + "[mraw]")
-            fc.append("[mraw][sc]sidechaincompress=threshold=0.03:ratio=6:attack=30:release=400[mus]")
+            fc.append("[mraw][sc0]sidechaincompress=threshold=0.03:ratio=6:attack=30:release=400[mus]")
         else:
             fc.append(chain + "[mus]")
         mix.append("[mus]")
         idx += 1
+    for k, q in enumerate(cues):
+        ln = min(q["dur"], dur - q["at"])
+        ms = int(q["at"] * 1000)
+        inputs += ["-stream_loop", "-1", "-i", str(q["path"])]
+        chain = (f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:{ln:.3f},"
+                 f"afade=t=in:d=0.12,afade=t=out:st={max(ln - 0.7, 0):.3f}:d=0.7,"
+                 f"volume={q['db']}dB{duck},adelay={ms}|{ms}")
+        if use_audio:
+            sc = f"[sc{k + (1 if music else 0)}]"
+            fc.append(chain + f"[craw{k}]")
+            fc.append(f"[craw{k}]{sc}sidechaincompress=threshold=0.05:ratio=3:attack=30:release=300[cue{k}]")
+        else:
+            fc.append(chain + f"[cue{k}]")
+        mix.append(f"[cue{k}]"); idx += 1
     if bleeps and use_audio:
         inputs += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "sine=frequency=1000:sample_rate=48000"]
         fc.append(f"[{idx}:a]volume='if({_between(bleeps)}\\,0.35\\,0)':eval=frame[bleep]")

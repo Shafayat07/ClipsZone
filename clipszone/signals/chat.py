@@ -17,6 +17,38 @@ HYPE = re.compile(
 CHAT_DELAY = 6  # seconds between an event and chat reacting
 
 
+
+# YouTube's own chat emotes (":face-blue-smiling:", ":yt:") and channel emotes have no
+# Unicode character. Map the common faces to a real emoji and drop the rest, so chat cards
+# never show raw ":code:" text.
+EMOTE_WORDS = [("laugh", "😂"), ("rofl", "🤣"), ("joy", "😂"), ("cry", "😭"), ("tear", "😭"),
+               ("heart", "😍"), ("love", "😍"), ("smil", "😊"), ("happy", "😊"), ("fire", "🔥"),
+               ("skull", "💀"), ("dead", "💀"), ("shock", "😮"), ("open-mouth", "😮"), ("wow", "😮"),
+               ("sweat", "😅"), ("think", "🤔"), ("angry", "😡"), ("rage", "😡"), ("clap", "👏"),
+               ("thumb", "👍"), ("goat", "🐐"), ("crown", "👑"), ("eyes", "👀"), ("salute", "🫡")]
+_CODE = re.compile(r":([a-z0-9][a-z0-9_\-]{1,40}):", re.I)
+
+
+def emote_for_code(code: str) -> str:
+    low = code.lower()
+    return next((e for k, e in EMOTE_WORDS if k in low), "")
+
+
+def emote(e: dict) -> str:
+    eid = e.get("emojiId") or ""
+    if eid and not re.search(r"[A-Za-z0-9/_:-]", eid):       # a real Unicode emoji
+        return eid
+    for sc in e.get("shortcuts") or []:
+        got = emote_for_code(sc.strip(":"))
+        if got:
+            return got
+    return ""
+
+
+def clean_text(text: str) -> str:
+    text = _CODE.sub(lambda m: emote_for_code(m.group(1)), text or "")
+    return re.sub(r"\s{2,}", " ", text).strip()
+
 def parse_live_chat(path: pathlib.Path, authors: bool = False) -> list[tuple]:
     """[(seconds, text)], or [(seconds, author, text)] with authors=True (chat cards)."""
     msgs: list[tuple] = []
@@ -41,8 +73,8 @@ def parse_live_chat(path: pathlib.Path, authors: bool = False) -> list[tuple]:
                     if "text" in run:
                         text += run["text"]
                     elif "emoji" in run:
-                        sc = run["emoji"].get("shortcuts") or [""]
-                        text += " " + (run["emoji"].get("emojiId") if len(run["emoji"].get("emojiId", "")) < 4 else sc[0]) + " "
+                        text += " " + emote(run["emoji"]) + " "
+            text = clean_text(text)
             if text:
                 msgs.append((int(off) / 1000, author, text) if authors else (int(off) / 1000, text))
     return msgs

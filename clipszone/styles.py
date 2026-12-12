@@ -58,6 +58,12 @@ class Style:
     sfx_boom: bool = False         # bass boom on the peak moment
     zoom_punch: bool = True        # quick punch-in on the peak moment(s)
     grade: float = 0.6             # colour grade strength 0..1 (contrast/saturation/sharpen)
+    auto_exposure: bool = True     # brighten dark footage (night streams)
+    vary_music: bool = True        # phonk styles alternate drift phonk / funk (generated tracks)
+    vary: bool = False             # each clip of a batch gets its own caption look / sounds
+    humor: bool = False            # comedy timing: SFX + short music cues on the moment (humor.py)
+    look: str = ""                 # colour look (render.LOOKS) or "auto" = from the clip's mood
+    grain: float = 0.0             # film grain 0..1
     push_in: float = 0.05          # slow zoom across the whole clip (0.05 = ends 5% closer)
     flash: bool = False            # white flash on the impact moment
     hook_first: bool = False       # open on the payoff, rewind to the set-up, loop the end
@@ -115,13 +121,13 @@ _add(Style(
                 "built from the moments around the peak, glowing word-by-word captions with "
                 "neon key words, chat-replay card, glitch/whip cuts, punch-in + boom on the peak.",
     layout="auto",
-    caption=CaptionStyle(font="Montserrat Black", size=96, highlight="FFE600",
-                         words_per_chunk=5, y=0.6, fx="glow"),
+    caption=CaptionStyle(font="Montserrat Black", size=104, highlight="FFE600",
+                         words_per_chunk=3, y=0.6, fx="glow"),
     hook=HookStyle(font="Montserrat Black", size=76, duration=3.0),
     music_mood="auto", music_db=-26, music_moods=("funny", "sad", "suspense", "hype"),
     sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=True, shake=True,
     censor=True, emoji=True, story=True, transitions=True, vignette=True, fade_out=0.5,
-    impact=True, replay=True, quotes=True,
+    impact=True, replay=True, quotes=True, humor=True, vary=True,
     min_len=18, max_len=50,
 ))
 
@@ -134,13 +140,13 @@ _add(Style(
                 "words, editor labels, real chat-replay card, glitch / whip / light-leak "
                 "transitions, vignette, fade out. 30-55 s.",
     layout="auto",
-    caption=CaptionStyle(font="Montserrat Black", size=100, highlight="FFE600",
-                         words_per_chunk=6, y=0.5, fx="glow"),
+    caption=CaptionStyle(font="Montserrat Black", size=104, highlight="FFE600",
+                         words_per_chunk=4, y=0.5, fx="glow"),
     hook=HookStyle(enabled=False),
     music_mood="auto", music_db=-27, music_moods=("funny", "sad", "suspense", "hype", "epic"),
     sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=False, shake=False,
     grade=0.9, push_in=0.04, censor=True, emoji=True, story=True, transitions=True,
-    vignette=True, fade_out=0.6, fps=60, impact=True, replay=False, quotes=True,
+    vignette=True, fade_out=0.6, fps=60, impact=True, replay=False, quotes=True, humor=True, vary=True,
     min_len=30, max_len=55, title_format="streamer",
 ))
 
@@ -163,18 +169,20 @@ _add(Style(
     key="movie",
     tags=("#movies", "#viral"),
     name="Movie / Series Scene",
-    description="Letterboxed scene on a blurred background, condensed title "
-                "(\"Part 1\" style) for the whole clip, clean bottom subtitles, "
-                "dark phonk / sad music bed.",
-    layout="blur_fit",
-    caption=CaptionStyle(font="Poppins ExtraBold", size=78, highlight="FFFFFF",
-                         uppercase=False, words_per_chunk=6, y=0.74, pop=False,
-                         outline_px=4, shadow_px=2),
+    description="Full-screen crop that follows the actor in each shot (or the scene over a "
+                "blurred background when nobody is on screen), condensed \"Part 1\"-style title, "
+                "clean subtitles, a colour look and music that match the scene's mood "
+                "(sad, tense, epic, funny), film grain, vignette.",
+    layout="movie",
+    caption=CaptionStyle(font="Poppins ExtraBold", size=92, highlight="FFE600",
+                         uppercase=False, words_per_chunk=4, y=0.74, pop=False,
+                         outline_px=6, shadow_px=3),
     hook=HookStyle(font="Anton", size=132, color="FFFFFF", box="", y=0.17,
                    duration=0, uppercase=True),
     music_mood="auto", music_default="sad", music_db=-22,
     music_moods=("sad", "suspense", "epic", "funny", "chill"), sfx_whoosh=False, sfx_boom=False,
     zoom_punch=False, progress_bar=True, bar_color="FFFFFF", grade=0.8, push_in=0.04,
+    look="auto", grain=0.35, vignette=True, fade_out=0.4,
     min_len=30, max_len=60,
 ))
 
@@ -190,9 +198,9 @@ _add(Style(
     hook=HookStyle(font="Luckiest Guy", size=82, color="FFFFFF", box="FF2D55",
                    duration=3.0),
     music_mood="auto", music_default="funny", music_moods=("funny", "suspense", "hype"),
-    music_db=-26, sfx_whoosh=True, sfx_boom=True,
+    music_db=-26, sfx_whoosh=True, sfx_boom=True, look="warm",
     zoom_punch=True, flash=True, shake=True, min_len=12, max_len=40, emoji=True,
-    impact=True, replay=True, quotes=True,
+    impact=True, replay=True, quotes=True, humor=True, vary=True,
 ))
 
 _add(Style(
@@ -208,7 +216,7 @@ _add(Style(
                    duration=3.0),
     music_mood="phonk", music_db=-18, sfx_whoosh=True, sfx_boom=True,
     zoom_punch=True, progress_bar=True, bar_color="FF2D55", grade=0.9, flash=True, shake=True,
-    min_len=12, max_len=35, impact=True, replay=True, quotes=True,
+    look="punchy", min_len=12, max_len=35, impact=True, replay=True, quotes=True,
 ))
 
 
@@ -225,7 +233,7 @@ _add(Style(
                    uppercase=True),
     music_mood="phonk", music_db=-4, sfx_whoosh=False, sfx_boom=False,
     zoom_punch=False, progress_bar=False, grade=1.0, push_in=0.0, flash=True, shake=True,
-    captions=False, mute_source=True, beat_edit=True, hook_first=True,
+    look="cinema", grain=0.25, vignette=True, captions=False, mute_source=True, beat_edit=True, hook_first=True,
     min_len=13, max_len=19, hard_cap=20, src_min=20, src_max=45,
     title_format="sentence", title_emojis=("💀", "🔥"), title_emoji=1.0,
 ))
@@ -301,7 +309,8 @@ def apply_research_profile(path=None) -> list[str]:
             s.min_len = float(max(10, min(d["p25"], 50)))
             s.max_len = float(max(s.min_len + 8, min(d["p75"], 90)))
             cy = prof.get("caption_y_median")
-            if cy and 0.3 < cy < 0.85:
+            # movie clips now fill the screen with the actor: keep subtitles under the face
+            if cy and 0.3 < cy < 0.85 and key != "movie":
                 s.caption.y = float(cy)
             t = prof.get("title") or {}
             if t.get("emoji_share") is not None:

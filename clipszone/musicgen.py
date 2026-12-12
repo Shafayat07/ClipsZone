@@ -28,7 +28,7 @@ from . import config
 SR = 32000
 VERSION = 1
 VARIANTS = 4
-MOODS = ("phonk", "hype", "sad", "funny", "epic", "chill", "suspense")
+MOODS = ("phonk", "hype", "sad", "funny", "epic", "chill", "suspense", "funk")
 
 
 @dataclass
@@ -366,6 +366,49 @@ def _hype(v: int, rng) -> tuple[np.ndarray, float, int]:
     return np.tanh((drums + low + music) * 1.2), bpm, bars
 
 
+def _funk(v: int, rng) -> tuple[np.ndarray, float, int]:
+    """Brazilian phonk / funk montagem: tamborzao 3-3-2 kick, distorted 808, repeating
+    phrygian synth stab, hard sidechain. The 2025-26 edit sound."""
+    bpm = [130, 128, 135, 125][v % 4]
+    beat, s16, bar = _grid(bpm)
+    bars = 16
+    root = 36 + [4, 1, 6, 3][v % 4]
+    total = bars * bar
+    drums, music, low = (np.zeros(_n(total) + SR) for _ in range(3))
+    kicks = [0, 3, 6, 8, 11, 14]
+    riff = [int(x) for x in rng.choice([0, 1, 0, 3, 0, 1, 5, 4], 8)]
+    for b in range(bars):
+        t0 = b * bar
+        for i in range(16):
+            ti = t0 + i * s16
+            if i in kicks:
+                _add(drums, kick(1.2), ti, 0.95)
+            if i in (4, 12):
+                _add(drums, clap(), ti, 0.6)
+            if i in (7, 15) and b % 2:
+                _add(drums, snare(260), ti, 0.35)
+            if i % 2 == 1:
+                _add(drums, hat(seed=i), ti, 0.18)
+        for j, deg in enumerate(riff):
+            if (j + b) % 3 == 2 and b % 4 == 3:
+                continue
+            note = root + 36 + _deg(PHRYGIAN, deg)
+            stab = _filter(_osc("square", hz(note), _n(s16 * 1.6)) + _osc("saw", hz(note + 12.05), _n(s16 * 1.6)),
+                           hi=2400) * _env(_n(s16 * 1.6), 0.002, 9, 0.02)
+            _add(music, stab, t0 + j * beat / 2, 0.35)
+        _add(low, bass808(hz(root + _deg(PHRYGIAN, riff[0])), bar * 0.48, drive=4.0), t0, 0.9)
+        _add(low, bass808(hz(root + _deg(PHRYGIAN, riff[4])), bar * 0.48, drive=4.0), t0 + bar / 2, 0.8)
+    music = _reverb(music, 0.8, 0.2, seed=v + 23)
+    duck = np.ones_like(music)
+    for b in range(bars):
+        for i in kicks:
+            i0 = int((b * bar + i * s16) * SR)
+            k = _n(0.12)
+            seg = duck[i0:i0 + k]
+            duck[i0:i0 + k] = np.minimum(seg, 0.3 + 0.7 * np.linspace(0, 1, len(seg)))
+    return np.tanh((drums + low + music * duck) * 1.5), bpm, bars
+
+
 def _deg_list(scale, d):
     return [_deg(scale, d), _deg(scale, d + 2), _deg(scale, d + 4)]
 
@@ -508,7 +551,7 @@ def _suspense(v: int, rng) -> tuple[np.ndarray, float, int]:
 
 
 BUILDERS = {"phonk": _phonk, "hype": _hype, "sad": _sad, "funny": _funny,
-            "epic": _epic, "chill": _chill, "suspense": _suspense}
+            "epic": _epic, "chill": _chill, "suspense": _suspense, "funk": _funk}
 
 
 # ------------------------------------------------------------------ public

@@ -22,8 +22,10 @@ BEFORE, AFTER = 150.0, 75.0      # how far from the peak the story may reach (se
 CORE_BEFORE, CORE_AFTER = 9.0, 6.0
 MAX_UNIT = 7.0                   # longest single sentence used outside the core
 CHAT_CARD = 2.2                  # seconds the chat card stays on screen
-MAX_MOMENTS = 7                  # more than this and the story turns into a blur
-JOIN_GAP = 2.5                   # moments closer than this play through (no cut)
+MAX_MOMENTS = 4                  # more than this and the story turns into a blur
+STORY_MAX = 40.0                 # seconds: longer stories lose viewers
+MIN_WPM = 70                     # sparser speech means an unreliable transcript: no story
+JOIN_GAP = 4.0                   # moments closer than this play through (no cut)
 JUMP = 6.0                       # a cut that skips more than this gets a transition
 
 
@@ -119,8 +121,13 @@ def plan(peak: float, start: float, end: float, words: list[dict], curve: np.nda
     Returns {"segments": [[a, b], ...] in source time and story order, "core": [a, b],
     "chat": chat card or None, "length": output seconds}, or None when there is not
     enough transcript to tell a story (the caller then renders the plain clip)."""
+    max_len = min(max_len, STORY_MAX)
+    min_len = min(min_len, max_len - 8)
     hi_lim = min(duration, media_hi if media_hi is not None else duration)
     lo, hi = max(media_lo, peak - BEFORE), min(hi_lim, peak + AFTER)
+    near = [w for w in words if peak - 30 <= w["s"] <= peak + 30]
+    if len(near) < MIN_WPM:          # a story needs people actually talking around the moment
+        return None
     units = _units(words, lo, hi)
     if len(units) < 4:
         return None

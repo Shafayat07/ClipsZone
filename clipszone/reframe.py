@@ -256,6 +256,14 @@ def plan(path: pathlib.Path, start: float, dur: float, layout: str,
     crop_w = _ev(sh * out_w / out_h)
     bounds = [0.0] + [s - start for s in (scenes or []) if 0 < s - start < dur] + [dur]
 
+    # Movies / series: no facecams and no stacking - follow the main actor in each shot,
+    # and show the scene over a blurred background when nobody is on screen.
+    if layout == "movie":
+        if c["kind"] in ("single", "duo") and c["hit"] > 0.25:
+            pts = [(t, b[0][0]) for t, b in faces if b]
+            return Plan("crop", sw, sh, _per_shot(pts, bounds, crop_w, sw), note="follows the actor")
+        return Plan("blur_fit", sw, sh, zoom=1.25, note="no one on screen: scene over blur")
+
     # Two people side by side -> stack them
     if layout in ("auto", "crop", "duo") and c["kind"] == "duo" and len(bounds) <= 4:
         left = [min(p[:2], key=lambda b: b[0]) for p in c["pairs"]]
@@ -273,9 +281,15 @@ def plan(path: pathlib.Path, start: float, dur: float, layout: str,
         spread = np.std([f[0] for f in fs]) / sw
         small = fw < sw * 0.13
         cornerish = (cx < sw * 0.33 or cx > sw * 0.67) or (cy > sh * 0.6 or cy < sh * 0.3)
-        if (small and cornerish and spread < 0.05) or layout == "split" or facecam_required:
+        # A facecam is a small overlay that stays put in a corner. A big or moving face is
+        # the content itself (IRL / vlog camera): follow it full screen, never split.
+        if (small and cornerish and spread < 0.05) or (layout == "split" and small):
             cam = _rect_around(cx, cy, fw, out_w / TOP_H, sw, sh)
             return _split_plan(cam, sw, sh, out_w, out_h, "facecam detected")
+        if facecam_required or layout == "auto":
+            pts = [(t, b[0][0]) for t, b in faces if b]
+            return Plan("crop", sw, sh, _per_shot(pts, bounds, crop_w, sw),
+                        note="IRL camera: follows the streamer (no facecam overlay)")
 
     if facecam_required and layout in ("auto", "split", "crop"):
         # A streamer profile: never crop the facecam away. Keep the whole frame instead.

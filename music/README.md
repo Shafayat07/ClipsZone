@@ -1,8 +1,8 @@
 # Music beds
 
 **You don't need to add anything.** When a mood folder is empty, ClipsZone writes its own
-original track for that mood (4 variations each of phonk, hype, sad, funny, epic, chill and
-suspense). They are synthesised on your PC from scratch, so they are copyright-free and
+original track for that mood (4 variations each of phonk, Brazilian funk, hype, sad, funny,
+epic, chill and suspense). They are synthesised on your PC from scratch, so they are copyright-free and
 won't get Content ID claims. The upload `.txt` credits them as ClipsZone's own music. Turn
 this off with `CLIPSZONE_GENERATE_MUSIC=0`.
 
