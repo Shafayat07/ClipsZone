@@ -110,10 +110,13 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                 boom_time: float | None, keep: list[tuple[float, float]] | None = None,
                 overlays: list[dict] | None = None,
                 bleeps: list[tuple[float, float]] | None = None,
-                music: pathlib.Path | None | str = "auto") -> pathlib.Path:
+                music: pathlib.Path | None | str = "auto",
+                voiceover: list[dict] | None = None) -> pathlib.Path:
     """start/end are times in `src`. `keep` (jump cuts) are clip-relative ranges to keep;
     punch/boom/overlay/bleep times are in OUTPUT time (after jump cuts). `music` is the bed
-    to use: a path, None for no music, or "auto" for the style's mood (deterministic)."""
+    to use: a path, None for no music, or "auto" for the style's mood (deterministic).
+    `voiceover`: [{"wav": path, "at": output seconds, "dur": seconds}]; the clip audio and
+    music are ducked by style.vo_duck_db while it speaks."""
     W, H, FPS = config.OUT_W, config.OUT_H, config.OUT_FPS
     span = end - start
     keep = [(max(0.0, a), min(span, b)) for a, b in (keep or []) if b - a > 0.05]
@@ -184,16 +187,22 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     mix = []
     if music == "auto":
         music = pick_music(style.music_mood)
+    vo = [v for v in (voiceover or []) if v["at"] < dur]
+    duck = ""
+    if vo:
+        k = 10 ** (style.vo_duck_db / 20)
+        duck = (f",volume='if({_between([(v['at'] - 0.1, v['at'] + v['dur'] + 0.1) for v in vo])}"
+                f"\\,{k:.3f}\\,1)':eval=frame")
     if has_audio:
         mute = f",volume='if({_between(bleeps)}\\,0\\,1)':eval=frame" if bleeps else ""
         fc.append(f"[{asrc}]aresample=48000,highpass=f=70,"
-                  f"acompressor=threshold=0.125:ratio=3:attack=10:release=200{mute}[voice0]")
+                  f"acompressor=threshold=0.125:ratio=3:attack=10:release=200{mute}{duck}[voice0]")
         fc.append("[voice0]asplit=2[voice][sc]" if music else "[voice0]anull[voice]")
         mix.append("[voice]")
     if music:
         inputs += ["-stream_loop", "-1", "-i", str(music)]
         chain = (f"[{idx}:a]aresample=48000,atrim=0:{dur:.3f},volume={style.music_db}dB,"
-                 f"afade=t=in:d=0.4,afade=t=out:st={max(dur - 1.2, 0):.3f}:d=1.2")
+                 f"afade=t=in:d=0.4,afade=t=out:st={max(dur - 1.2, 0):.3f}:d=1.2{duck}")
         if has_audio:
             fc.append(chain + "[mraw]")
             fc.append("[mraw][sc]sidechaincompress=threshold=0.03:ratio=6:attack=30:release=400[mus]")
@@ -205,6 +214,13 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
         inputs += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "sine=frequency=1000:sample_rate=48000"]
         fc.append(f"[{idx}:a]volume='if({_between(bleeps)}\\,0.35\\,0)':eval=frame[bleep]")
         mix.append("[bleep]"); idx += 1
+    for k, v in enumerate(vo):
+        ms = int(v["at"] * 1000)
+        inputs += ["-i", str(v["wav"])]
+        fc.append(f"[{idx}:a]aresample=48000,highpass=f=90,"
+                  f"acompressor=threshold=0.1:ratio=3:attack=5:release=120,volume=3dB,"
+                  f"adelay=delays={ms}:all=1[vo{k}]")
+        mix.append(f"[vo{k}]"); idx += 1
     if style.sfx_whoosh:
         inputs += ["-i", sfx["whoosh"]]
         fc.append(f"[{idx}:a]aresample=48000,volume=-9dB[wh]")
@@ -219,7 +235,13 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
         if len(mix) == 1:
             fc.append(f"{mix[0]}apad,atrim=0:{dur:.3f}[amix]")
         else:
-            fc.append(f"{''.join(mix)}amix=inputs={len(mix)}:normalize=0:duration=longest,"
+            # Pad every input to the full length first: ffmpeg's amix can end the mix early
+            # when a short input (a voiceover line) meets a concatenated stream.
+            padded = []
+            for i, m in enumerate(mix):
+                fc.append(f"{m}apad=whole_dur={dur:.3f}[mp{i}]")
+                padded.append(f"[mp{i}]")
+            fc.append(f"{''.join(padded)}amix=inputs={len(mix)}:normalize=0:duration=longest,"
                       f"atrim=0:{dur:.3f}[amix]")
         fc.append("[amix]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
                   "aformat=channel_layouts=stereo[aout]")

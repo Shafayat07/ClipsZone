@@ -19,6 +19,7 @@ from .captions import bleep_ranges, build_ass, build_srt
 from .reframe import face_hint, plan as reframe_plan, probe, video_span
 from .render import render_clip, thumbnail
 from .scoring import Candidate, fuse, hook_first, pick_clips
+from . import voiceover as vo_lib
 from .signals import audio as audio_sig
 from .signals import chat as chat_sig
 from .signals import comments as comments_sig
@@ -100,6 +101,10 @@ def style_overrides(opts: dict) -> dict:
          if opts.get(k) is not None}
     if opts.get("music") is not None:
         o["music_mood"] = opts["music"]
+    if opts.get("voiceover") is not None:
+        o["voiceover"] = "" if opts["voiceover"] in ("off", "none", False) else opts["voiceover"]
+    if opts.get("vo_voice"):
+        o["vo_voice"] = opts["vo_voice"]
     return o
 
 
@@ -424,9 +429,11 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     bleeps = bleep_ranges(mapped) if style.censor else []
     out = d / f"{stem}.mp4"
     track = music_lib.pick(style.music_mood, music_seed(job), index)
+    payoff_at = map_time(c.peak - c.start, keep)
+    vo_info, vo_parts = make_voiceover(job, c, style, d, stem, out_dur, teaser_len, payoff_at)
     render_clip(src, out, ls, le, rplan, style, ass_path, punches, boom,
                 keep=keep, overlays=overlays, bleeps=bleeps,
-                music=track.path if track else None)
+                music=track.path if track else None, voiceover=vo_parts)
     thumbnail(out, (boom or out_dur / 2), d / f"{stem}.jpg")
 
     # exports: subtitles + upload text
@@ -440,9 +447,50 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                  "jump_cuts": len(keep) - 1 - (1 if c.teaser else 0),
                  "hook_first": bool(c.teaser),
                  "music": track.to_dict() if track else None,
+                 "voiceover": vo_info,
                  "transcript": " ".join(w["w"] for w in rel)[:1200],
                  "media": src.name, "offset": offset})
     return clip
+
+
+def make_voiceover(job: dict, c: Candidate, style, d: pathlib.Path, stem: str, out_dur: float,
+                   teaser_len: float, payoff_at: float | None) -> tuple[dict | None, list[dict]]:
+    """Write + speak the clip's voiceover script if the style asks for one. Never fatal:
+    a missing engine or a TTS error renders the clip without it and warns on the job."""
+    if not style.voiceover:
+        return None, []
+    warns = job.setdefault("warnings", [])
+    engine = vo_lib.resolve(style.voiceover)
+    if engine is None:
+        st = vo_lib.status()
+        why = "; ".join(f"{k}: {v}" for k, v in st.items()
+                        if style.voiceover in ("auto", k))
+        msg = f"VOICEOVER OFF: no local TTS engine ready ({why})"
+        if msg not in warns:
+            warns.append(msg)
+        log.warning(msg)
+        return None, []
+    v = job.get("video") or {}
+    lines = c.vo_lines or vo_lib.write_script(
+        c.category, judge.creator_name({"channel": v.get("channel", "")}),
+        judge.clean_topic(v.get("title", "")), f"{music_seed(job)}:{c.start:.1f}")
+    durs, wavs = {}, {}
+    try:
+        for key, text in lines.items():
+            if text and text.strip():
+                wavs[key] = d / f"{stem}.vo_{key}.wav"
+                durs[key] = vo_lib.synth(text.strip(), wavs[key], engine, style.vo_voice, style.vo_speed)
+    except Exception as e:  # noqa: BLE001
+        msg = f"VOICEOVER FAILED ({engine}): {e}"
+        if msg not in warns:
+            warns.append(msg)
+        log.warning(msg)
+        return None, []
+    placed = vo_lib.place(lines, durs, out_dur, teaser_len, payoff_at)
+    parts = [{"wav": wavs[k], "at": at, "dur": durs[k]} for k, at in placed]
+    info = {"engine": engine, "script": lines,
+            "lines": [{"key": k, "text": lines[k], "at": at, "dur": round(durs[k], 2)} for k, at in placed]}
+    return info, parts
 
 
 def fit_to_video(c: Candidate, src: pathlib.Path, offset: float) -> None:
@@ -503,7 +551,8 @@ def rerender(job: dict, index: int, changes: dict) -> dict:
                   title=changes.get("title", clip.get("title", "")),
                   hook=changes.get("hook", clip.get("hook", "")),
                   caption=clip.get("caption", ""), hashtags=clip.get("hashtags", []),
-                  category=clip.get("category", ""), ai_score=clip.get("ai_score"))
+                  category=clip.get("category", ""), ai_score=clip.get("ai_score"),
+                  vo_lines=changes.get("vo_lines") or (clip.get("voiceover") or {}).get("script"))
     if "title" in changes:
         c.caption = c.caption.replace(clip.get("title", ""), c.title, 1)
     overrides = style_overrides({**job["options"], **changes})

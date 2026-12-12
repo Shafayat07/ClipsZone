@@ -55,6 +55,10 @@ class Style:
     push_in: float = 0.05          # slow zoom across the whole clip (0.05 = ends 5% closer)
     flash: bool = False            # white flash on the impact moment
     hook_first: bool = False       # open on the payoff, rewind to the set-up, loop the end
+    voiceover: str = ""            # original voiceover TTS engine: "" off, kokoro, piper, auto
+    vo_voice: str = ""             # TTS voice (kokoro: am_adam, af_heart...; piper: speaker id)
+    vo_speed: float = 1.1          # TTS speaking speed
+    vo_duck_db: float = -14.0      # clip audio + music level while the voiceover speaks
     shake: bool = False            # camera shake on the impact moment
     progress_bar: bool = False
     bar_color: str = "FF0050"

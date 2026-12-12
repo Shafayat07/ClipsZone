@@ -28,6 +28,7 @@ const opts = () => ({style, n_clips: +$('#n-clips').value || 5, judge: $('#judge
                      language: $('#lang').value.trim() || null,
                      jump_cuts: tri($('#o-jump').value), emoji: tri($('#o-emoji').value),
                      censor: tri($('#o-censor').value), hook_first: tri($('#o-hookfirst').value),
+                     voiceover: $('#o-vo').value || null,
                      music: $('#o-music').value === 'none' ? '' : ($('#o-music').value || null),
                      profile: $('#profile').value || null});
 
@@ -51,6 +52,7 @@ async function init() {
     <span class="pill ${st.ollama ? 'on' : ''}" title="${esc(st.ollama_model)}">Local AI ${st.ollama ? 'ready' : 'not running'}</span>
     <span class="pill ${st.llm ? 'on' : ''}" title="${esc(st.claude_model)}">Claude ${st.llm ? 'signed in' : 'off'}</span>
     <span class="pill ${st.whisper !== 'off' ? 'on' : ''}">Whisper ${esc(st.whisper)}</span>
+    <span class="pill ${Object.values(st.tts || {}).includes('ready') ? 'on' : ''}" title="${esc(Object.entries(st.tts || {}).map(([k, v]) => k + ': ' + v).join('\n'))}">Voiceover ${Object.entries(st.tts || {}).filter(([, v]) => v === 'ready').map(([k]) => k).join('+') || 'not installed'}</span>
     <span class="pill" title="tracks per mood folder">music ${esc(music) || 'none'}</span>`;
   refreshJobs();
   setInterval(refreshJobs, 2500);

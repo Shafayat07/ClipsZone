@@ -40,6 +40,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--jump-cuts", dest="jump_cuts", action=argparse.BooleanOptionalAction, default=None)
     ap.add_argument("--emoji", action=argparse.BooleanOptionalAction, default=None)
     ap.add_argument("--censor", action=argparse.BooleanOptionalAction, default=None)
+    ap.add_argument("--voiceover", default=None, choices=["off", "auto", "kokoro", "piper"],
+                    help="add an original spoken hook/context/payoff (free local TTS)")
+    ap.add_argument("--vo-voice", default=None, help="TTS voice, e.g. am_adam / af_heart (kokoro)")
     ap.add_argument("--hook-first", dest="hook_first", action=argparse.BooleanOptionalAction,
                     default=None, help="open on the payoff, rewind to the set-up, loop the end")
     ap.add_argument("--music", default=None, help="music mood folder, or 'none'")
@@ -51,7 +54,8 @@ def main(argv: list[str] | None = None) -> int:
 
     opts = {"style": a.style, "n_clips": a.clips, "judge": a.judge, "language": a.language,
             "jump_cuts": a.jump_cuts, "emoji": a.emoji, "censor": a.censor,
-            "hook_first": a.hook_first, "music": "" if a.music == "none" else a.music, "min_len": a.min_len,
+            "hook_first": a.hook_first, "voiceover": a.voiceover, "vo_voice": a.vo_voice,
+            "music": "" if a.music == "none" else a.music, "min_len": a.min_len,
             "max_len": a.max_len, "profile": a.profile}
 
     sources: list[dict] = []
