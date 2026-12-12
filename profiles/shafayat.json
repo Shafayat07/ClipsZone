@@ -1,13 +1,11 @@
 {
   "name": "Shafayat",
-  "description": "Daily movie/series edits in the SKSLAYED style: 13-19 s with a hard 20 s cap, phonk, text-light (one short hook line), sentence title with one emoji, centre 'Shafa' watermark.",
-  "style": "edit",
+  "description": "Daily movie/series edits in the SKSLAYED style (skslayed preset): beat-synced phonk, slow-mo + freeze on the punchline, sigma tail, 13-19 s with a hard 20 s cap, one short hook line, sentence title with one emoji, centre 'Shafa' watermark.",
+  "style": "skslayed",
   "overrides": {
     "min_len": 13,
     "max_len": 19,
     "hard_cap": 20,
-    "music_mood": "phonk",
-    "captions": false,
     "watermark": "Shafa",
     "title_format": "sentence",
     "title_emojis": [
@@ -24,8 +22,6 @@
       "font": "Anton",
       "size": 96,
       "uppercase": true
-    },
-    "progress_bar": false,
-    "hook_first": true
+    }
   }
 }

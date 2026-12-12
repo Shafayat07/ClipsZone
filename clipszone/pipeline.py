@@ -19,7 +19,9 @@ from .captions import bleep_ranges, build_ass, build_srt
 from .reframe import face_hint, plan as reframe_plan, probe, video_span
 from .render import render_clip, thumbnail
 from .scoring import Candidate, fuse, hook_first, pick_clips
+from . import beatedit
 from . import voiceover as vo_lib
+from .signals.music import beat_times
 from .signals import audio as audio_sig
 from .signals import chat as chat_sig
 from .signals import comments as comments_sig
@@ -223,6 +225,10 @@ def _run(job: dict, rep: Reporter) -> None:
     if style.hard_cap:
         max_len = min(max_len, style.hard_cap)
         min_len = min(min_len, max_len)
+    if style.beat_edit:
+        # The output length comes from the beat plan; pick a longer scene to cut it from.
+        style.min_len, style.max_len = min_len, max_len
+        min_len, max_len = style.src_min, style.src_max
 
     # 5. Fuse signals -----------------------------------------------------------
     rep("Finding the most engaging moments", 0.45)
@@ -279,7 +285,8 @@ def _run(job: dict, rep: Reporter) -> None:
     job["judge"] = used_judge
     cands = cands[:n_clips]
     for c in cands:
-        enforce_cap(c, style.hard_cap)
+        if not style.beat_edit:
+            enforce_cap(c, style.hard_cap)
     used_hooks: set[str] = set()
     for c in cands:
         judge.write_text(c, words, info, job["video"].get("title", ""), job["video"].get("url", ""),
@@ -369,6 +376,8 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                      index: int, style) -> dict:
     d = job_dir(job["id"])
     fit_to_video(c, src, offset)
+    if style.beat_edit:
+        return render_beat_edit(job, src, offset, c, index, style)
     if style.hook_first and not c.teaser:
         cap = min(style.max_len, style.hard_cap or style.max_len)
         vs, _ = video_span(src)
@@ -450,6 +459,59 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                  "voiceover": vo_info,
                  "transcript": " ".join(w["w"] for w in rel)[:1200],
                  "media": src.name, "offset": offset})
+    return clip
+
+
+def render_beat_edit(job: dict, src: pathlib.Path, offset: float, c: Candidate,
+                     index: int, style) -> dict:
+    """skslayed-style edit: shots cut on the music's beat, slow-mo + freeze on the
+    punchline, sigma tail of the main character, music only (see beatedit.py)."""
+    d = job_dir(job["id"])
+    stem = f"clip_{index + 1:02d}"
+    track = music_lib.pick(style.music_mood, music_seed(job), index)
+    bpm, beats = beat_times(track.path) if track else (0.0, [])
+    vs, ve = video_span(src)
+    m_lo, m_hi = vs + offset, ve + offset - 0.05
+    lo = max(m_lo, c.start - 30)
+    hi = min(m_hi, c.end + 30)
+    tail_rel, matched = beatedit.closeups(src, lo - offset, hi - offset, c.peak - offset)
+    tail_abs = [t + lo for t in tail_rel]
+    scenes = [t + offset for t in detect_scenes(src, c.start - offset, c.end - offset)]
+    cap = min(style.max_len, style.hard_cap or style.max_len)
+    e = beatedit.plan(c.start, c.end, c.peak, bpm, beats, scenes, tail_abs,
+                      min_len=min(style.min_len, cap), max_len=cap, hook_first=style.hook_first,
+                      media_lo=m_lo, media_hi=m_hi, tail_matched=matched)
+    ls, le = e.lo - offset, e.hi - offset
+    rplan = reframe_plan(src, ls, le - ls, style.layout, None)
+    ass_path, overlays = None, []
+    if c.hook:
+        ass_text, overlays = build_ass(style, [], e.length, c.hook)
+        ass_path = d / f"{stem}.ass"
+        ass_path.write_text(ass_text, encoding="utf-8")
+    out = d / f"{stem}.mp4"
+    flashes = [t for t in e.cuts if e.tail_at is not None and t >= e.tail_at - 0.01]
+    render_clip(src, out, ls, le, rplan, style, ass_path, [], e.punch_at,
+                keep=e.keep, overlays=overlays, music=track.path if track else None,
+                pulses=e.pulses, flashes=flashes, tail_at=e.tail_at)
+    thumbnail(out, e.punch_at + 0.1, d / f"{stem}.jpg")
+    (d / f"{stem}.srt").write_text("", encoding="utf-8")
+    (d / f"{stem}.txt").write_text(upload_text(c, track), encoding="utf-8")
+    (d / f"{stem}.words.json").write_text("[]", encoding="utf-8")
+    if not track:
+        warns = job.setdefault("warnings", [])
+        msg = "BEAT EDIT WITHOUT MUSIC: cut on a 140 BPM grid with no track - add phonk to music/phonk"
+        if msg not in warns:
+            warns.append(msg)
+    clip = c.to_dict()
+    clip.update({"index": index + 1, "file": out.name, "thumb": f"{stem}.jpg",
+                 "srt": f"{stem}.srt", "txt": f"{stem}.txt", "layout": rplan.layout,
+                 "layout_note": rplan.note, "style": style.key, "out_length": e.length,
+                 "jump_cuts": 0, "hook_first": style.hook_first,
+                 "beat_edit": {"bpm": e.bpm, "shots": len(e.keep), "punch_at": e.punch_at,
+                               "tail_at": e.tail_at, "tail_shots": sum(1 for k in e.keep if 0 < k[2] < 1) - 1,
+                               "tail_matched": e.tail_matched},
+                 "music": track.to_dict() if track else None, "voiceover": None,
+                 "transcript": "", "media": src.name, "offset": offset})
     return clip
 
 

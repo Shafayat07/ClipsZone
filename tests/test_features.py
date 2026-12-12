@@ -196,7 +196,7 @@ def test_cli_with_profile_caps_length(tmp_path, monkeypatch):
     assert cli.main([str(src), "--clips", "1", "--profile", "shafayat", "--out", str(tmp_path / "out")]) == 0
     job = pipeline.list_jobs()[0]
     job = pipeline.load_job(job["id"])
-    assert job["profile"] == "shafayat" and job["style_used"] == "edit"
+    assert job["profile"] == "shafayat" and job["style_used"] == "skslayed"
     assert all(c["out_length"] <= 20.01 for c in job["clips"])
     assert all(c["hook_first"] for c in job["clips"])     # the profile opens on the payoff
 

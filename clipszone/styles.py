@@ -59,6 +59,10 @@ class Style:
     vo_voice: str = ""             # TTS voice (kokoro: am_adam, af_heart...; piper: speaker id)
     vo_speed: float = 1.1          # TTS speaking speed
     vo_duck_db: float = -14.0      # clip audio + music level while the voiceover speaks
+    mute_source: bool = False      # drop the clip's own audio (music-only edits)
+    beat_edit: bool = False        # rebuild the clip on the music's beat (see beatedit.py)
+    src_min: float = 20.0          # beat edit: seconds of source scene to pick from
+    src_max: float = 45.0
     shake: bool = False            # camera shake on the impact moment
     progress_bar: bool = False
     bar_color: str = "FF0050"
@@ -164,6 +168,25 @@ _add(Style(
     music_mood="phonk", music_db=-18, sfx_whoosh=True, sfx_boom=True,
     zoom_punch=True, progress_bar=True, bar_color="FF2D55", grade=0.9, flash=True, shake=True,
     min_len=12, max_len=35,
+))
+
+
+_add(Style(
+    key="skslayed",
+    tags=("#edit", "#movie", "#fyp"),
+    name="Movie Edit (beat-synced phonk)",
+    description="SKSLAYED-style movie/series edit: full-frame vertical crop, dialogue replaced "
+                "by one phonk track, shots cut on the beat, slow-mo + freeze on the punchline, "
+                "a sigma tail of the main character, one short hook line. 13-19 s.",
+    layout="crop",
+    caption=CaptionStyle(font="Anton", size=120, highlight="FFFFFF", words_per_chunk=2, y=0.70),
+    hook=HookStyle(font="Anton", size=96, color="FFFFFF", box="", y=0.16, duration=2.5,
+                   uppercase=True),
+    music_mood="phonk", music_db=-4, sfx_whoosh=False, sfx_boom=False,
+    zoom_punch=False, progress_bar=False, grade=1.0, push_in=0.0, flash=True, shake=True,
+    captions=False, mute_source=True, beat_edit=True, hook_first=True,
+    min_len=13, max_len=19, hard_cap=20, src_min=20, src_max=45,
+    title_format="sentence", title_emojis=("💀", "🔥"), title_emoji=1.0,
 ))
 
 

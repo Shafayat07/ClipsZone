@@ -18,6 +18,8 @@ PROFILES_DIR = pathlib.Path(os.environ.get("CLIPSZONE_PROFILES", ROOT / "profile
 # or "haar" (older, faster, misses a lot). Falls back to haar if the model file is missing.
 FACE_DETECTOR = os.environ.get("CLIPSZONE_FACE_DETECTOR", "yunet")
 YUNET_MODEL = ASSETS_DIR / "models" / "face_detection_yunet_2023mar.onnx"
+# Beat edits match tail close-ups to the main character with SFace (10 MB, fetched once).
+FACE_MATCH_DOWNLOAD = os.environ.get("CLIPSZONE_FACE_MATCH_DOWNLOAD", "1") != "0"
 
 # Speech-to-text (faster-whisper). "small" is a good speed/quality balance on CPU;
 # use "medium"/"large-v3" on a GPU. Set to "off" to disable.

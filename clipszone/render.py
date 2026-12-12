@@ -2,6 +2,7 @@
 zoom punches, music bed with ducking, SFX, bleeps, loudness normalisation (-14 LUFS)."""
 from __future__ import annotations
 
+import dataclasses
 import pathlib
 import subprocess
 
@@ -66,10 +67,14 @@ def _env(t0: float, rise: float, hold: float, fall: float) -> str:
 
 
 def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
-              dur: float, W: int, H: int) -> str:
+              dur: float, W: int, H: int, pulses: list[float] | None = None,
+              flashes: list[float] | None = None, tail_at: float | None = None) -> str:
     """One cheap per-frame pass for the "edited" look (no extra decode, one scale):
     slow push-in over the clip, eased punch-in zooms on the peaks, a shake + white flash on
     the impact moment, then a colour grade (contrast, saturation, sharpen).
+    Beat edits add `pulses` (a small zoom kick on each beat), `flashes` (a quick white
+    flash on each cut) and `tail_at` (from there on: the high-contrast black & white
+    "sigma" look).
     Returns an ffmpeg filter chain (no labels), or "" when every effect is off."""
     parts = []
     zoom = []
@@ -77,6 +82,7 @@ def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
         zoom.append(f"{style.push_in:.3f}*t/{max(dur, 0.1):.3f}")
     if style.zoom_punch:
         zoom += [f"0.12*{_env(t, 0.08, 0.35, 0.2)}" for t in punch_times]
+    zoom += [f"0.045*clip(1-(t-{t:.3f})/0.22\\,0\\,1)*gte(t\\,{t:.3f})" for t in (pulses or [])]
     shake = style.shake and boom_time is not None
     if shake and not zoom:
         zoom.append("0.04")                       # need a little room to shake inside
@@ -100,9 +106,40 @@ def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
             eq.append(f"brightness='0.45*clip(1-(t-{boom_time:.3f})/0.14\\,0\\,1)"
                       f"*between(t\\,{boom_time:.3f}\\,{boom_time + 0.14:.3f})':eval=frame")
         parts.append("eq=" + ":".join(eq))
+    if flashes:
+        fl = "+".join(f"clip(1-(t-{t:.3f})/0.08\\,0\\,1)*gte(t\\,{t:.3f})" for t in flashes)
+        parts.append(f"eq=brightness='0.28*min(1\\,{fl})':eval=frame")
+    if tail_at is not None:
+        parts.append(f"eq=saturation=0.08:contrast=1.35:brightness=-0.04:enable='gte(t\\,{tail_at:.3f})'")
     if g > 0:
         parts.append(f"unsharp=5:5:{0.6 * g:.2f}")
     return ",".join(parts)
+
+
+def remap_crop(plan: Plan, segs: list[tuple]) -> Plan:
+    """A tracking crop is planned in clip time; after jump cuts / reordering / slow-mo the
+    output timeline differs, so map each crop segment onto the output timeline."""
+    if plan.layout != "crop" or not plan.crop_segments or not segs:
+        return plan
+    def x_at(t):
+        for a, b, x in plan.crop_segments:
+            if t < b:
+                return x
+        return plan.crop_segments[-1][2]
+    out, o = [], 0.0
+    for g in segs:
+        a, b = g[0], g[1]
+        sp = g[2] if len(g) > 2 else 1.0
+        od = (b - a) / sp if sp else (b - a)
+        if sp == 0:
+            out.append((o, o + od, x_at(a)))
+        else:
+            for ca, cb, x in plan.crop_segments:
+                lo, hi = max(a, ca), min(b, cb)
+                if hi > lo:
+                    out.append((o + (lo - a) / sp, o + (hi - a) / sp, x))
+        o += od
+    return dataclasses.replace(plan, crop_segments=out or plan.crop_segments)
 
 
 def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, plan: Plan,
@@ -111,54 +148,82 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                 overlays: list[dict] | None = None,
                 bleeps: list[tuple[float, float]] | None = None,
                 music: pathlib.Path | None | str = "auto",
-                voiceover: list[dict] | None = None) -> pathlib.Path:
-    """start/end are times in `src`. `keep` (jump cuts) are clip-relative ranges to keep;
+                voiceover: list[dict] | None = None, pulses: list[float] | None = None,
+                flashes: list[float] | None = None, tail_at: float | None = None) -> pathlib.Path:
+    """start/end are times in `src`. `keep` are clip-relative ranges to keep, in output order:
+    (a, b) or (a, b, speed) - speed 0.5 is slow motion, speed 0 freezes frame a for b - a s;
     punch/boom/overlay/bleep times are in OUTPUT time (after jump cuts). `music` is the bed
     to use: a path, None for no music, or "auto" for the style's mood (deterministic).
     `voiceover`: [{"wav": path, "at": output seconds, "dur": seconds}]; the clip audio and
     music are ducked by style.vo_duck_db while it speaks."""
     W, H, FPS = config.OUT_W, config.OUT_H, config.OUT_FPS
     span = end - start
-    keep = [(max(0.0, a), min(span, b)) for a, b in (keep or []) if b - a > 0.05]
-    dur = sum(b - a for a, b in keep) if len(keep) > 1 else span
+    segs = [(max(0.0, k[0]), min(span, k[1]) if (len(k) < 3 or k[2]) else k[1],
+             float(k[2]) if len(k) > 2 else 1.0) for k in (keep or [])]
+    segs = [g for g in segs if g[1] - g[0] > 0.02]
+    seg_out = [(b - a) / sp if sp else (b - a) for a, b, sp in segs]
+    simple = all(sp == 1.0 for _, _, sp in segs) and all(
+        b[0] >= a[1] - 1e-3 for a, b in zip(segs, segs[1:]))
+    dur = sum(seg_out) if len(segs) > 1 or (segs and not simple) else span
     sfx = ensure_sfx()
-    inputs = ["-ss", f"{start:.3f}", "-t", f"{span:.3f}", "-i", str(src)]
     has_audio = _has_audio(src)
+    use_audio = has_audio and not style.mute_source
     fc: list[str] = []
+    inputs: list[str] = []
 
-    # Never black: if the source's video track ends early, hold its last frame.
-    fc.append(f"[0:v]tpad=stop_mode=clone:stop_duration={span:.3f}[v0]")
-    # Jump cuts: drop the silent pauses, then rebuild timestamps.
-    vsrc, asrc = "v0", "0:a"
-    if len(keep) > 1 and any(b[0] < a[1] - 1e-3 for a, b in zip(keep, keep[1:])):
-        # Out of order (hook-first cold open): trim each range and concatenate.
-        n = len(keep)
-        fc.append(f"[v0]fps={FPS},split={n}" + "".join(f"[vs{i}]" for i in range(n)))
-        if has_audio:
-            fc.append(f"[0:a]asplit={n}" + "".join(f"[as{i}]" for i in range(n)))
-        seg = ""
-        for i, (a, b) in enumerate(keep):
-            fc.append(f"[vs{i}]trim={a:.3f}:{b:.3f},setpts=PTS-STARTPTS[vk{i}]")
-            seg += f"[vk{i}]"
-            if has_audio:
-                fc.append(f"[as{i}]atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS[ak{i}]")
-                seg += f"[ak{i}]"
-        fc.append(f"{seg}concat=n={n}:v=1:a={1 if has_audio else 0}"
-                  + ("[vcut][acut]" if has_audio else "[vcut]"))
-        vsrc = "vcut"
-        if has_audio:
-            asrc = "acut"
-    elif len(keep) > 1:
-        sel = _between(keep)
-        fc.append(f"[v0]fps={FPS},select='{sel}',setpts=N/({FPS}*TB)[vcut]")
-        vsrc = "vcut"
-        if has_audio:
-            fc.append(f"[0:a]aselect='{sel}',asetpts=N/SR/TB[acut]")
-            asrc = "acut"
+    if segs and not simple:
+        # Reordered / slow-mo / freeze shots (hook-first cold open, beat edits): each shot is
+        # its own seeked input, so only the frames that are used get decoded and nothing has
+        # to be buffered while an earlier shot plays. Speed 0 = freeze frame for (b - a) s.
+        cat = ""
+        for i, ((a, b, sp), od) in enumerate(zip(segs, seg_out)):
+            ln = 0.25 if sp == 0 else b - a
+            inputs += ["-ss", f"{start + a:.3f}", "-t", f"{ln + 0.1:.3f}", "-i", str(src)]
+            if sp == 0:
+                v = (f"[{i}:v]fps={FPS},trim=end_frame=1,setpts=PTS-STARTPTS,"
+                     f"tpad=stop_mode=clone:stop_duration={od:.3f}")
+            else:
+                v = (f"[{i}:v]fps={FPS},setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop_duration={ln:.3f},"
+                     f"trim=duration={ln:.3f},setpts=(PTS-STARTPTS)/{sp:g}")
+            fc.append(f"{v},fps={FPS},trim=duration={od:.3f},setsar=1[vk{i}]")
+            cat += f"[vk{i}]"
+            if use_audio:
+                if sp == 0:
+                    fc.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{od:.3f}[ak{i}]")
+                else:
+                    tempo = ""
+                    if sp != 1.0:
+                        r, chain = sp, []
+                        while r < 0.5:
+                            chain.append("atempo=0.5"); r /= 0.5
+                        tempo = "," + ",".join(chain + [f"atempo={r:.4f}"])
+                    fc.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,"
+                              f"apad,atrim=0:{ln:.3f},asetpts=PTS-STARTPTS{tempo},"
+                              f"atrim=0:{od:.3f}[ak{i}]")
+                cat += f"[ak{i}]"
+        n = len(segs)
+        fc.append(f"{cat}concat=n={n}:v=1:a={1 if use_audio else 0}"
+                  + ("[vcut][acut]" if use_audio else "[vcut]"))
+        vsrc, asrc, idx = "vcut", "acut", n
+    else:
+        inputs = ["-ss", f"{start:.3f}", "-t", f"{span:.3f}", "-i", str(src)]
+        # Never black: if the source's video track ends early, hold its last frame.
+        fc.append(f"[0:v]tpad=stop_mode=clone:stop_duration={span:.3f}[v0]")
+        vsrc, asrc, idx = "v0", "0:a", 1
+        keep2 = [(a, b) for a, b, _ in segs]
+        if len(keep2) > 1:                      # jump cuts: drop the silent pauses
+            sel = _between(keep2)
+            fc.append(f"[v0]fps={FPS},select='{sel}',setpts=N/({FPS}*TB)[vcut]")
+            vsrc = "vcut"
+            if use_audio:
+                fc.append(f"[0:a]aselect='{sel}',asetpts=N/SR/TB[acut]")
+                asrc = "acut"
+    if len(segs) > 1 or (segs and not simple):
+        plan = remap_crop(plan, segs)
     fc.append(_video_chain(plan, W, H, vsrc))
     cur = "base"
 
-    fx = motion_fx(style, punch_times, boom_time, dur, W, H)
+    fx = motion_fx(style, punch_times, boom_time, dur, W, H, pulses, flashes, tail_at)
     if fx:
         fc.append(f"[{cur}]{fx}[fx]")
         cur = "fx"
@@ -168,7 +233,6 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                   f":fontsdir={_fesc(str(config.FONTS_DIR))}[subbed]")
         cur = "subbed"
 
-    idx = 1
     for k, ov in enumerate(overlays or []):
         inputs += ["-loop", "1", "-t", f"{dur:.3f}", "-i", ov["png"]]
         fc.append(f"[{idx}:v]scale={ov['size']}:{ov['size']},format=rgba[em{k}];"
@@ -193,7 +257,7 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
         k = 10 ** (style.vo_duck_db / 20)
         duck = (f",volume='if({_between([(v['at'] - 0.1, v['at'] + v['dur'] + 0.1) for v in vo])}"
                 f"\\,{k:.3f}\\,1)':eval=frame")
-    if has_audio:
+    if use_audio:
         mute = f",volume='if({_between(bleeps)}\\,0\\,1)':eval=frame" if bleeps else ""
         fc.append(f"[{asrc}]aresample=48000,highpass=f=70,"
                   f"acompressor=threshold=0.125:ratio=3:attack=10:release=200{mute}{duck}[voice0]")
@@ -203,14 +267,14 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
         inputs += ["-stream_loop", "-1", "-i", str(music)]
         chain = (f"[{idx}:a]aresample=48000,atrim=0:{dur:.3f},volume={style.music_db}dB,"
                  f"afade=t=in:d=0.4,afade=t=out:st={max(dur - 1.2, 0):.3f}:d=1.2{duck}")
-        if has_audio:
+        if use_audio:
             fc.append(chain + "[mraw]")
             fc.append("[mraw][sc]sidechaincompress=threshold=0.03:ratio=6:attack=30:release=400[mus]")
         else:
             fc.append(chain + "[mus]")
         mix.append("[mus]")
         idx += 1
-    if bleeps and has_audio:
+    if bleeps and use_audio:
         inputs += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", "sine=frequency=1000:sample_rate=48000"]
         fc.append(f"[{idx}:a]volume='if({_between(bleeps)}\\,0.35\\,0)':eval=frame[bleep]")
         mix.append("[bleep]"); idx += 1

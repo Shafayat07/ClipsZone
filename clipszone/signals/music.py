@@ -120,3 +120,27 @@ def analyse(y: np.ndarray) -> dict:
 
 def analyse_file(path: str | pathlib.Path) -> dict:
     return analyse(load(path))
+
+
+def beat_times(path: str | pathlib.Path, seconds: float = 40.0) -> tuple[float, list[float]]:
+    """(bpm, beat times in seconds) of a music track, for cutting an edit on the beat.
+    Tempo from the onset autocorrelation, phase = the offset whose beat grid lands on the
+    strongest onsets. Falls back to (0, []) when no steady beat is found."""
+    y = load(path, seconds)
+    if len(y) < SR * 4:
+        return 0.0, []
+    env = _onset(_spectrogram(y))
+    strength, bpm = _periodicity(env)
+    if bpm <= 0 or strength < 0.05:
+        return 0.0, []
+    period = 60 * FPS / bpm
+    phases = np.arange(0, period, 0.5)
+    score = [env[np.minimum(np.round(np.arange(p, len(env), period)).astype(int), len(env) - 1)].sum()
+             for p in phases]
+    p0 = phases[int(np.argmax(score))]
+    lag = N_FFT / SR - HOP / SR / 4        # an onset shows up ~one window before the hit
+    beats = [float(t / FPS + lag) for t in np.arange(p0, len(env), period)]
+    if bpm < 95:                           # half-time feel: cut on the real beat in between
+        beats = sorted(beats + [b + 30 / bpm for b in beats])
+        bpm *= 2
+    return round(bpm, 1), [b for b in beats if b < len(y) / SR]
