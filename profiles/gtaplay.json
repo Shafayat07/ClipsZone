@@ -18,6 +18,7 @@
     "sfx_whoosh": true,
     "sfx_boom": true,
     "zoom_punch": true,
-    "hook_first": true
+    "hook_first": true,
+    "fps": 60
   }
 }

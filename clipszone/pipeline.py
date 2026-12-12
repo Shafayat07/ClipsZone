@@ -107,6 +107,8 @@ def style_overrides(opts: dict) -> dict:
         o["music_mood"] = opts["music"]
     if opts.get("voiceover") is not None:
         o["voiceover"] = "" if opts["voiceover"] in ("off", "none", False) else opts["voiceover"]
+    if opts.get("fps"):
+        o["fps"] = int(opts["fps"])
     if opts.get("vo_voice"):
         o["vo_voice"] = opts["vo_voice"]
     return o

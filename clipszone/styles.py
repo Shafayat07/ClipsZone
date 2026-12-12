@@ -60,6 +60,7 @@ class Style:
     vo_speed: float = 1.1          # TTS speaking speed
     vo_duck_db: float = -14.0      # clip audio + music level while the voiceover speaks
     mute_source: bool = False      # drop the clip's own audio (music-only edits)
+    fps: int = 0                   # output frame rate; 0 = config.OUT_FPS (30). 60 for gameplay
     beat_edit: bool = False        # rebuild the clip on the music's beat (see beatedit.py)
     src_min: float = 20.0          # beat edit: seconds of source scene to pick from
     src_max: float = 45.0

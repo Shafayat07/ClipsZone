@@ -45,6 +45,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--voiceover", default=None, choices=["off", "auto", "kokoro", "piper"],
                     help="add an original spoken hook/context/payoff (free local TTS)")
     ap.add_argument("--vo-voice", default=None, help="TTS voice, e.g. am_adam / af_heart (kokoro)")
+    ap.add_argument("--fps", type=int, default=None, choices=[30, 60],
+                    help="output frame rate (60 is used only when the source is 60 fps)")
     ap.add_argument("--hook-first", dest="hook_first", action=argparse.BooleanOptionalAction,
                     default=None, help="open on the payoff, rewind to the set-up, loop the end")
     ap.add_argument("--music", default=None, help="music mood folder, or 'none'")
@@ -56,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
 
     opts = {"style": a.style, "n_clips": a.clips, "judge": a.judge, "language": a.language,
             "jump_cuts": a.jump_cuts, "emoji": a.emoji, "censor": a.censor,
-            "hook_first": a.hook_first, "voiceover": a.voiceover, "vo_voice": a.vo_voice,
+            "hook_first": a.hook_first, "voiceover": a.voiceover, "vo_voice": a.vo_voice, "fps": a.fps,
             "music": "" if a.music == "none" else a.music, "min_len": a.min_len,
             "max_len": a.max_len, "profile": a.profile}
 

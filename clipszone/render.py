@@ -142,6 +142,23 @@ def remap_crop(plan: Plan, segs: list[tuple]) -> Plan:
     return dataclasses.replace(plan, crop_segments=out or plan.crop_segments)
 
 
+def output_fps(style: Style, src: pathlib.Path) -> int:
+    """30 fps, or the style's higher rate (60 for gameplay) when the source really has it -
+    upsampling 30 fps footage to 60 only doubles the encoding work."""
+    want = style.fps or config.OUT_FPS
+    if want <= config.OUT_FPS:
+        return want
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "stream=avg_frame_rate", "-of", "csv=p=0", str(src)],
+                         capture_output=True, text=True).stdout.strip()
+    try:
+        n, _, d = out.partition("/")
+        src_fps = float(n) / float(d or 1)
+    except (ValueError, ZeroDivisionError):
+        src_fps = 0
+    return want if src_fps >= want * 0.8 else config.OUT_FPS
+
+
 def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, plan: Plan,
                 style: Style, ass_path: pathlib.Path | None, punch_times: list[float],
                 boom_time: float | None, keep: list[tuple[float, float]] | None = None,
@@ -156,7 +173,7 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     to use: a path, None for no music, or "auto" for the style's mood (deterministic).
     `voiceover`: [{"wav": path, "at": output seconds, "dur": seconds}]; the clip audio and
     music are ducked by style.vo_duck_db while it speaks."""
-    W, H, FPS = config.OUT_W, config.OUT_H, config.OUT_FPS
+    W, H, FPS = config.OUT_W, config.OUT_H, output_fps(style, src)
     span = end - start
     segs = [(max(0.0, k[0]), min(span, k[1]) if (len(k) < 3 or k[2]) else k[1],
              float(k[2]) if len(k) > 2 else 1.0) for k in (keep or [])]

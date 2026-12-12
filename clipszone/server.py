@@ -47,6 +47,7 @@ class JobReq(BaseModel):
     hook_first: bool | None = None
     voiceover: str | None = None
     vo_voice: str | None = None
+    fps: int | None = Field(None, ge=24, le=60)
     music: str | None = None
     profile: str | None = None
 
@@ -74,7 +75,7 @@ def _submit(job: dict) -> dict:
 
 
 OPTION_KEYS = ("style", "n_clips", "min_len", "max_len", "judge", "language", "jump_cuts",
-               "emoji", "censor", "hook_first", "voiceover", "vo_voice", "music", "profile")
+               "emoji", "censor", "hook_first", "voiceover", "vo_voice", "fps", "music", "profile")
 
 
 def _opts(r) -> dict:
@@ -136,12 +137,12 @@ def upload(file: UploadFile = File(...), style: str = Form("auto"), n_clips: int
            judge: str = Form("auto"), language: str = Form(""), jump_cuts: str = Form(""),
            emoji: str = Form(""), censor: str = Form(""), music: str = Form(""),
            profile: str = Form(""), hook_first: str = Form(""), voiceover: str = Form(""),
-           vo_voice: str = Form("")):
+           vo_voice: str = Form(""), fps: str = Form("")):
     tri = lambda v: None if v == "" else v.lower() in ("1", "true", "on", "yes")  # noqa: E731
     req = JobReq(url="", style=style, n_clips=n_clips, judge=judge, language=language or None,
                  jump_cuts=tri(jump_cuts), emoji=tri(emoji), censor=tri(censor),
                  hook_first=tri(hook_first), voiceover=voiceover or None,
-                 vo_voice=vo_voice or None, music=music if music else None, profile=profile or None)
+                 vo_voice=vo_voice or None, fps=int(fps) if fps.strip().isdigit() else None, music=music if music else None, profile=profile or None)
     opts = _opts(req)
     name = re.sub(r"[^\w.\- ]", "_", pathlib.Path(file.filename or "video.mp4").name)
     job = pipeline.new_job({"type": "file", "name": pathlib.Path(name).stem}, opts)

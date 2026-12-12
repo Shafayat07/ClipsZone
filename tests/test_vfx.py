@@ -30,3 +30,15 @@ def test_render_with_effects_keeps_size_and_length(tmp_path):
                               "stream=width,height:format=duration", "-of", "csv=p=0:s=,", str(out)],
                              capture_output=True, text=True).stdout.replace("\n", ",").split(",")[:3]
     assert (int(w), int(h)) == (1080, 1920) and abs(float(d) - 5) < 0.2
+
+
+def test_60fps_only_when_the_source_has_it(tmp_path):
+    st = styles.get_style("streamer", {"fps": 60})
+    for rate, want in ((60, 60), (30, 30)):
+        src = tmp_path / f"s{rate}.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                        f"testsrc2=s=320x180:r={rate}:d=1", "-c:v", "libx264", "-preset", "ultrafast",
+                        str(src)], check=True)
+        assert render.output_fps(st, src) == want
+    assert render.output_fps(styles.get_style("streamer"), src) == 30
+
