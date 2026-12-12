@@ -5,6 +5,7 @@ YouTube's automatic captions (json3), which also carry word timings.
 """
 from __future__ import annotations
 
+import logging
 import pathlib
 import re
 
@@ -14,6 +15,8 @@ from .. import config
 from . import gaussian_bumps
 
 _model = None
+
+log = logging.getLogger(__name__)
 
 # Phrases that tend to mark a reaction / punchline / story beat in clips.
 HOOK_WORDS = {
@@ -42,12 +45,44 @@ def _get_model():
     return _model
 
 
+# Languages Whisper writes without spaces between words. When it wrongly detects one of
+# these (an English streamer with Chinese crowd noise), English words come back as broken
+# sub-word pieces ("O" "NE"), which ruined captions.
+NO_SPACE_LANGS = {"zh", "ja", "ko", "th", "lo", "km", "my", "yue", "bo"}
+last_language: str | None = None      # language of the latest transcription (job hint)
+
+
+def _latin_share(text: str) -> float:
+    letters = [ch for ch in text if ch.isalpha()]
+    return sum(ch.isascii() for ch in letters) / len(letters) if letters else 0.0
+
+
+def merge_tokens(raw: list[tuple[str, float, float]]) -> list[dict]:
+    """Whisper word pieces -> words. A piece with no leading space continues the previous
+    word (whisper marks word starts with a space); CJK characters stay separate."""
+    out: list[dict] = []
+    for text, s, e in raw:
+        core = text.strip()
+        if not core:
+            continue
+        glue = (out and not text[:1].isspace() and core[0].isascii()
+                and out[-1]["w"][-1:].isascii() and not out[-1]["w"].endswith((".", "!", "?")))
+        if glue or (out and core in {"'s", "'t", "'re", "'m", "'ll", "'ve", "'d", "n't"}):
+            out[-1]["w"] += core
+            out[-1]["e"] = e
+        else:
+            out.append({"w": core, "s": s, "e": e})
+    return out
+
+
 def transcribe(path: pathlib.Path, start: float = 0, end: float | None = None,
-               language: str | None = None) -> list[dict]:
+               language: str | None = None, hint: str | None = None) -> list[dict]:
     """Return [{'w': word, 's': start, 'e': end}] in source-time seconds.
 
     Only the [start, end] window is decoded, so clipping a 6-hour stream only
-    transcribes the candidate moments, not the whole thing."""
+    transcribes the candidate moments, not the whole thing. `hint` is the video's
+    language from its metadata; it's used when Whisper's own detection looks wrong."""
+    global last_language
     if config.WHISPER_MODEL == "off":
         raise RuntimeError("Whisper disabled")
     import subprocess
@@ -60,14 +95,22 @@ def transcribe(path: pathlib.Path, start: float = 0, end: float | None = None,
     cmd += ["-i", str(path), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"]
     raw = subprocess.run(cmd, capture_output=True, check=True).stdout
     audio = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
-    segments, _ = model.transcribe(audio, word_timestamps=True, vad_filter=True,
-                                   language=language)
-    words = []
-    for seg in segments:
-        for w in seg.words or []:
-            words.append({"w": w.word.strip(), "s": float(w.start) + start,
-                          "e": float(w.end) + start})
-    return [w for w in words if w["w"]]
+
+    def run(lang: str | None):
+        segments, info = model.transcribe(audio, word_timestamps=True, vad_filter=True, language=lang)
+        pieces = [(w.word, float(w.start) + start, float(w.end) + start)
+                  for seg in segments for w in (seg.words or [])]
+        return pieces, getattr(info, "language", lang)
+
+    pieces, lang = run(language)
+    text = "".join(p[0] for p in pieces)
+    if language is None and lang in NO_SPACE_LANGS and _latin_share(text) > 0.5:
+        # Detected e.g. Chinese but the words are mostly Latin letters: redo it properly.
+        retry = hint if hint and hint not in NO_SPACE_LANGS else "en"
+        log.info("Whisper detected %s but heard Latin text; re-transcribing as %s", lang, retry)
+        pieces, lang = run(retry)
+    last_language = lang
+    return merge_tokens(pieces)
 
 
 def sentences(words: list[dict], gap: float = 0.7) -> list[tuple[float, float, str]]:

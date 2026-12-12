@@ -182,7 +182,8 @@ def _run(job: dict, rep: Reporter) -> None:
     if not words and whisper_ok and duration <= WHISPER_FULL_MAX:
         rep("Transcribing speech (Whisper)", 0.33)
         try:
-            words = tr.transcribe(media, language=language)
+            words = tr.transcribe(media, language=language, hint=info.get("language"))
+            language = language or tr.last_language
             rep(f"Transcript: {len(words)} words")
         except Exception as e:  # noqa: BLE001
             whisper_ok = False
@@ -243,7 +244,9 @@ def _run(job: dict, rep: Reporter) -> None:
         if whisper_ok and (not have or src["type"] == "youtube"):
             try:
                 rep(f"Transcribing candidate {i + 1}/{len(cands)}", 0.5 + 0.15 * i / len(cands), "debug")
-                fresh = tr.transcribe(media, max(0, c.start - 3), min(duration, c.end + 3), language)
+                fresh = tr.transcribe(media, max(0, c.start - 3), min(duration, c.end + 3), language,
+                                      hint=info.get("language"))
+                language = language or tr.last_language   # keep one language for the video
                 words = [w for w in words if not (c.start - 3 <= w["s"] <= c.end + 3)] + fresh
                 words.sort(key=lambda w: w["s"])
             except Exception as e:  # noqa: BLE001

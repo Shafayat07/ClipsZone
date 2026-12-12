@@ -131,3 +131,43 @@ def test_transcribe_window_offsets(monkeypatch, tmp_path):
     words = transcript.transcribe(src, 10, 20)
     assert words == [{"w": "hey", "s": 11.0, "e": 11.3}]
     assert abs(seen["n"] - 16000 * 10) < 1600
+
+
+def test_whisper_pieces_are_merged_into_words():
+    from clipszone.signals.transcript import merge_tokens
+    # what faster-whisper returns when it wrongly decodes English as Chinese
+    raw = [(" O", 0.0, 0.1), ("NE", 0.1, 0.3), (" more", 0.35, 0.6), (" time", 0.6, 0.9),
+           ("!", 0.9, 0.95), (" That", 1.0, 1.2), ("'s", 1.2, 1.3), (" it", 1.3, 1.4),
+           ("你", 1.5, 1.6), ("好", 1.6, 1.7)]
+    words = [w["w"] for w in merge_tokens(raw)]
+    assert words == ["ONE", "more", "time!", "That's", "it", "你", "好"]
+
+
+def test_wrong_cjk_detection_is_retried(monkeypatch, tmp_path):
+    import subprocess
+    from clipszone import config
+    from clipszone.signals import transcript as tr
+    calls = []
+
+    class W:
+        def __init__(self, word, s, e): self.word, self.start, self.end = word, s, e
+
+    class Seg:
+        def __init__(self, ws): self.words = ws
+
+    class Info:
+        def __init__(self, lang): self.language = lang
+
+    class Model:
+        def transcribe(self, audio, language=None, **kw):
+            calls.append(language)
+            if language is None:     # auto-detect gets it wrong: pieces + "zh"
+                return [Seg([W(" O", 0, .1), W("NE", .1, .3)])], Info("zh")
+            return [Seg([W(" one", 0, .3)])], Info(language)
+
+    monkeypatch.setattr(config, "WHISPER_MODEL", "small")
+    monkeypatch.setattr(tr, "_get_model", lambda: Model())
+    src = tmp_path / "a.wav"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=d=1", str(src)], check=True)
+    words = tr.transcribe(src, 0, 1, None, hint="en")
+    assert calls == [None, "en"] and [w["w"] for w in words] == ["one"] and tr.last_language == "en"
