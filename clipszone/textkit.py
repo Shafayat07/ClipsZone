@@ -78,6 +78,44 @@ HOOKS = {
               "How did this happen? 🤯", "The ending though 💀"],
 }
 
+# Sentence-style upload titles (title_format "sentence"): a plain sentence, no pipes, and
+# write_text adds exactly one emoji. {topic} = the show/movie/video topic, {name} = creator.
+SENTENCE_TITLES = {
+    "funny": ["{name} was not ready for this", "He really said that with a straight face",
+              "Nobody in the room could keep it together", "This is the funniest {topic} moment"],
+    "rage": ["He finally snapped and nobody saw it coming", "You could feel the tension in this one",
+             "{name} completely lost it here"],
+    "shock": ["Nobody expected this to happen", "He realised it too late",
+              "This {topic} scene still gives me chills", "The moment everything changed"],
+    "clutch": ["He did what nobody else could", "This is why nobody messes with him",
+               "{topic} had no business going this hard"],
+    "story": ["He waited years for this moment", "The story behind this is insane",
+              "{name} told the craziest story"],
+    "hot_take": ["He said what everyone was thinking", "{name} said it with his whole chest"],
+    "wholesome": ["This one hits different", "The way he cared about them"],
+    "other": ["He knew exactly what he was doing", "That look said everything",
+              "This is why nobody messes with him", "The moment he stopped holding back",
+              "He didn't come to play", "Nobody talks about this {topic} moment",
+              "This {topic} scene goes too hard", "He was never the villain"],
+}
+
+# Streamer formula (title_format "streamer"): "<Creator> <what happened> <emoji> #creator".
+STREAMER_TITLES = {
+    "funny": ["{name} couldn't stop laughing at this", "{name} was NOT ready for this",
+              "Chat made {name} lose it", "{name} broke character on stream"],
+    "rage": ["{name} rage quit after this", "{name} completely lost it on stream",
+             "{name} was so mad at chat"],
+    "shock": ["{name} couldn't believe what happened", "{name} saw something he shouldn't have",
+              "{name} was speechless after this"],
+    "clutch": ["{name} pulled off the impossible", "{name} hit the craziest play live"],
+    "story": ["{name} told the craziest story on stream", "{name} finally explained what happened"],
+    "hot_take": ["{name} said what nobody else would", "{name} gave his honest opinion"],
+    "wholesome": ["{name} had the best reaction", "{name} made a fan's day"],
+    "other": ["{name} can't believe what chat did", "{name} did NOT expect this",
+              "This happened live on {name}'s stream", "{name} got caught off guard",
+              "{name} had the funniest reaction"],
+}
+
 FILLER_START = re.compile(r"^(and|but|so|because|cause|cuz|um+|uh+|like|or|then|also|which|"
                           r"he|she|it|they|that|this|those|these|him|her|them)\b", re.I)
 

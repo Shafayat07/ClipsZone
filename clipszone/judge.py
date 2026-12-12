@@ -175,6 +175,50 @@ def _fit(text: str, limit: int) -> str:
     return cut + "..."
 
 
+def clean_topic(video_title: str, limit: int = 28) -> str:
+    """The show / movie / stream topic from a source video title, or "" if it's too long
+    or too noisy to put in a sentence."""
+    t = strip_emoji(video_title.split("|")[0])
+    t = re.sub(r"\[.*?\]|\(.*?\)|#\w+", "", t)
+    t = re.sub(r"\b(full|movie|scene|scenes|clip|clips|official|hd|4k|1080p|episode|ep\.?\s*\d+|"
+               r"season\s*\d+|s\d+e\d+|part\s*\d+|trailer)\b", "", t, flags=re.I)
+    t = re.sub(r"\s{2,}", " ", t).strip(" -:,.")
+    return t if 2 <= len(t) <= limit else ""
+
+
+def _one_emoji(text: str, emojis: list[str], seed: float) -> str:
+    """Exactly one emoji, at the end."""
+    return f"{strip_emoji(text).rstrip(' .')} {_pick(emojis, seed, '')}"
+
+
+def format_title(fmt: str, c: Candidate, name: str, video_title: str, title_max: int,
+                 emojis: list[str], used: set[str]) -> str:
+    """Upload title for a clip in one of the profile title formats:
+    sentence  -> "He knew exactly what he was doing 💀"   (sentence case, exactly one emoji)
+    streamer  -> "xQc can't believe what chat did 😭 #xqc" (creator, one emoji, creator tag)
+    """
+    topic = clean_topic(video_title)
+    streamer = fmt == "streamer" and bool(name)
+    pool = tk.STREAMER_TITLES if streamer else tk.SENTENCE_TITLES
+    if not streamer:
+        name = ""       # sentence titles are about the scene, not the source channel
+    taken = {u[2:] for u in used if u.startswith("t:")}
+
+    def usable(cat: str) -> list[str]:
+        return [o for o in pool.get(cat, []) if (topic or "{topic}" not in o)
+                and (name or "{name}" not in o) and o not in taken]
+    # the clip's own category first, then the general pool, then allow repeats
+    opts = usable(c.category) or usable("other") or [o for o in pool["other"] if name or "{name}" not in o]
+    tpl = _pick(opts, c.start, name)
+    used.add("t:" + tpl)
+    sent = tpl.format(name=name, topic=topic).strip()
+    sent = sent[0].upper() + sent[1:]
+    tag = ""
+    if fmt == "streamer" and name:
+        tag = " #" + re.sub(r"\W", "", name).lower()
+    return _one_emoji(_fit(sent, title_max - len(tag) - 2), emojis, c.start) + tag
+
+
 def write_text(c: Candidate, words: list[dict], info: dict | None, video_title: str,
                url: str = "", used_hooks: set[str] | None = None, style=None) -> None:
     """Fill in category, hook, title, hashtags and description. `used_hooks` (shared across
@@ -197,6 +241,13 @@ def write_text(c: Candidate, words: list[dict], info: dict | None, video_title: 
             used_hooks.add(quote)
         hook = tpl.format(name=name, quote=quote).strip()
         c.hook = re.sub(r"\s+", " ", hook)[:60]
+    fmt = getattr(style, "title_format", "pipe")
+    emojis = list(getattr(style, "title_emojis", ()) or TITLE_EMOJI.get(c.category, TITLE_EMOJI["other"]))
+    if not c.title and fmt in ("sentence", "streamer"):
+        c.title = format_title(fmt, c, name, video_title, title_max, emojis, used_hooks)
+    elif c.title and fmt in ("sentence", "streamer"):
+        # a judge (Ollama/Claude) wrote it: keep the words, enforce exactly one emoji
+        c.title = _one_emoji(_fit(c.title, title_max), emojis, c.start)
     if not c.title:
         base = strip_emoji(c.hook).strip().strip('"').rstrip(".")
         # Top clipping titles run ~50 characters: add the source video's topic to short ones.
@@ -210,11 +261,11 @@ def write_text(c: Candidate, words: list[dict], info: dict | None, video_title: 
         if _frac(c.start) < emoji_share and not re.search(r"[\U0001F300-\U0001FAFF]", title):
             title = f"{title} {_pick(TITLE_EMOJI.get(c.category, TITLE_EMOJI['other']), c.start, '')}"
         c.title = title
-    else:
+    elif fmt == "pipe":
         c.title = _fit(c.title, max(title_max, 70))
     if not c.hashtags:
         tags = ["#shorts"]
-        if name:
+        if name and fmt != "sentence":
             tags.append("#" + re.sub(r"\W", "", name).lower())
         tags.append(CATEGORY_TAGS.get(c.category, "#viral"))
         tags += style_tags
