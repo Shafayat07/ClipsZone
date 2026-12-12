@@ -28,11 +28,17 @@ const opts = () => ({style, n_clips: +$('#n-clips').value || 5, judge: $('#judge
                      language: $('#lang').value.trim() || null,
                      jump_cuts: tri($('#o-jump').value), emoji: tri($('#o-emoji').value),
                      censor: tri($('#o-censor').value),
-                     music: $('#o-music').value === 'none' ? '' : ($('#o-music').value || null)});
+                     music: $('#o-music').value === 'none' ? '' : ($('#o-music').value || null),
+                     profile: $('#profile').value || null});
 
 // ---------- status + styles
 async function init() {
   STYLES = await api('/api/styles');
+  try {
+    const profs = await api('/api/profiles');
+    $('#profile').innerHTML = '<option value="">none</option>' + profs.map(p =>
+      `<option value="${esc(p.key)}" title="${esc(p.description)}">${esc(p.name)}</option>`).join('');
+  } catch (e) { /* profiles are optional */ }
   $('#styles').innerHTML = STYLES.map(s => `<div class="style ${s.key === style ? 'sel' : ''}" data-k="${s.key}">
       <h4>${esc(s.name)}</h4><p>${esc(s.description)}</p></div>`).join('');
   $$('.style').forEach(el => el.onclick = () => {

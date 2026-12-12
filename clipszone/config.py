@@ -13,6 +13,7 @@ SFX_DIR = ASSETS_DIR / "sfx"
 MUSIC_DIR = pathlib.Path(os.environ.get("CLIPSZONE_MUSIC", ROOT / "music"))
 WEB_DIR = ROOT / "web"
 STYLE_PROFILE = ROOT / "research" / "style_profile.json"
+PROFILES_DIR = pathlib.Path(os.environ.get("CLIPSZONE_PROFILES", ROOT / "profiles"))
 
 # Speech-to-text (faster-whisper). "small" is a good speed/quality balance on CPU;
 # use "medium"/"large-v3" on a GPU. Set to "off" to disable.

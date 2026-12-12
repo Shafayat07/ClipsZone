@@ -4,7 +4,10 @@ Every preset is a recipe: framing, caption look, hook title, music bed, SFX and 
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict, dataclass, field
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -58,6 +61,12 @@ class Style:
     title_emoji: float = 0.4       # share of clips whose upload title ends with an emoji
     title_max: int = 60            # upload title length cap (characters)
     tags: tuple = ("#viral",)      # niche hashtags added after the clip's own
+    hard_cap: float = 0.0          # absolute max clip length in seconds (0 = no cap)
+    captions: bool = True          # spoken-word captions (off for text-light edits)
+    watermark: str = ""            # watermark text; drawn by the watermark renderer
+    facecam_required: bool = False # streamer facecam must stay visible (see reframe)
+    title_format: str = "pipe"     # pipe: "Hook | Name | Topic"; sentence; streamer
+    title_emojis: tuple = ()       # emoji the title may end with (empty = by category)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -148,13 +157,39 @@ _add(Style(
 ))
 
 
-def get_style(key: str, overrides: dict | None = None) -> Style:
-    """A copy of a preset, with per-job option overrides (jump_cuts / emoji / censor / music)."""
+def apply_overrides(s: Style, overrides: dict | None) -> Style:
+    """Set Style fields from a dict. "caption" / "hook" may be nested dicts of their fields."""
+    for k, v in (overrides or {}).items():
+        if v is None:
+            continue
+        if not hasattr(s, k):
+            log.warning("Unknown style setting %r ignored", k)
+            continue
+        if k in ("caption", "hook") and isinstance(v, dict):
+            sub = getattr(s, k)
+            for kk, vv in v.items():
+                if hasattr(sub, kk):
+                    setattr(sub, kk, vv)
+        elif k in ("tags", "title_emojis"):
+            setattr(s, k, tuple(v))
+        else:
+            setattr(s, k, v)
+    return s
+
+
+def get_style(key: str, overrides: dict | None = None, profile=None) -> Style:
+    """A copy of a preset. Layers, lowest first: the preset (already tuned from the channel
+    study by apply_research_profile), then the channel profile, then per-job options
+    (jump_cuts / emoji / censor / music). The profile is applied to the copy here, so the
+    research tuning can never overwrite it."""
     import copy
     s = copy.deepcopy(STYLES.get(key) or STYLES["streamer"])
-    for k, v in (overrides or {}).items():
-        if v is not None and hasattr(s, k):
-            setattr(s, k, v)
+    if profile is not None:
+        apply_overrides(s, profile.overrides)
+    apply_overrides(s, overrides)
+    if s.hard_cap:
+        s.max_len = min(s.max_len, s.hard_cap)
+        s.min_len = min(s.min_len, s.max_len)
     return s
 
 

@@ -180,3 +180,21 @@ def test_cli_on_local_file(tmp_path, monkeypatch):
     assert rc == 0
     files = list((tmp_path / "out").rglob("*.mp4"))
     assert len(files) == 1
+
+
+@pytest.mark.slow
+def test_cli_with_profile_caps_length(tmp_path, monkeypatch):
+    from clipszone import cli, pipeline
+    monkeypatch.setattr("clipszone.config.JOBS_DIR", tmp_path / "jobs")
+    monkeypatch.setattr("clipszone.config.WHISPER_MODEL", "off")
+    (tmp_path / "jobs").mkdir()
+    src = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=80",
+                    "-f", "lavfi", "-i", "sine=f=440:d=80", "-filter_complex",
+                    "[1:a]volume='0.02+0.9*between(t,40,43)':eval=frame[a]", "-map", "0:v", "-map", "[a]",
+                    "-c:v", "libx264", "-preset", "ultrafast", str(src)], check=True)
+    assert cli.main([str(src), "--clips", "1", "--profile", "shafayat", "--out", str(tmp_path / "out")]) == 0
+    job = pipeline.list_jobs()[0]
+    job = pipeline.load_job(job["id"])
+    assert job["profile"] == "shafayat" and job["style_used"] == "edit"
+    assert all(c["out_length"] <= 20.01 for c in job["clips"])

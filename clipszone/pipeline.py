@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from . import config, judge, llm, local_llm, youtube
+from . import config, judge, llm, local_llm, profiles, youtube
 from .captions import bleep_ranges, build_ass, build_srt
 from .reframe import face_hint, plan as reframe_plan, probe
 from .render import render_clip, thumbnail
@@ -186,7 +186,10 @@ def _run(job: dict, rep: Reporter) -> None:
             rep(f"Whisper unavailable ({type(e).__name__}): captions limited", level="warn")
 
     # 4. Style (auto-detect from what the video is) -----------------------------
+    profile = profiles.get(opts.get("profile"))
     style_key = opts.get("style", "auto")
+    if style_key == "auto" and profile is not None and profile.style != "auto":
+        style_key = profile.style
     if style_key == "auto":
         hint, cpm = None, None
         if video is not None and duration > 30:
@@ -196,10 +199,17 @@ def _run(job: dict, rep: Reporter) -> None:
             cpm = len(cuts) / (min(180, duration) / 60)
         style_key = judge.auto_style(info, bool(chat_msgs), words, duration, cpm, hint)
         rep(f"Auto style: {style_key}" + (f" (faces: {hint})" if hint else ""))
-    style = get_style(style_key, style_overrides(opts))
+    style = get_style(style_key, style_overrides(opts), profile)
     job["style_used"] = style_key
+    if profile is not None:
+        job["profile"] = profile.key
+        rep(f"Profile: {profile.name} (style {style_key}, {style.min_len:g}-{style.max_len:g}s"
+            + (f", hard cap {style.hard_cap:g}s" if style.hard_cap else "") + ")")
     min_len = float(opts.get("min_len") or style.min_len)
     max_len = float(opts.get("max_len") or style.max_len)
+    if style.hard_cap:
+        max_len = min(max_len, style.hard_cap)
+        min_len = min(min_len, max_len)
 
     # 5. Fuse signals -----------------------------------------------------------
     rep("Finding the most engaging moments", 0.45)
@@ -253,6 +263,8 @@ def _run(job: dict, rep: Reporter) -> None:
         used_judge = "claude"
     job["judge"] = used_judge
     cands = cands[:n_clips]
+    for c in cands:
+        enforce_cap(c, style.hard_cap)
     used_hooks: set[str] = set()
     for c in cands:
         judge.write_text(c, words, info, job["video"].get("title", ""), job["video"].get("url", ""),
@@ -273,6 +285,15 @@ def _run(job: dict, rep: Reporter) -> None:
         clip = render_candidate(job, clip_src, offset, c, win, curve, af["silence"], i, style)
         job["clips"].append(clip)
         save_job(job)
+
+
+def enforce_cap(c: Candidate, cap: float) -> None:
+    """Hard length cap (e.g. 20 s for Shorts edits). Judges and sentence-snapping can grow a
+    clip, so this runs last. Keeps the peak inside, with up to 60% of the clip before it."""
+    if not cap or c.end - c.start <= cap:
+        return
+    start = max(c.start, min(c.peak - cap * 0.6, c.end - cap))
+    c.start, c.end = round(start, 2), round(start + cap, 2)
 
 
 def audio_sig_flux(af: dict) -> np.ndarray:
@@ -365,8 +386,8 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
 
     stem = f"clip_{index + 1:02d}"
     ass_path, overlays = None, []
-    if mapped or c.hook:
-        ass_text, overlays = build_ass(style, mapped, out_dur, c.hook)
+    if (mapped and style.captions) or c.hook:
+        ass_text, overlays = build_ass(style, mapped if style.captions else [], out_dur, c.hook)
         ass_path = d / f"{stem}.ass"
         ass_path.write_text(ass_text, encoding="utf-8")
     bleeps = bleep_ranges(mapped) if style.censor else []
@@ -412,7 +433,9 @@ def rerender(job: dict, index: int, changes: dict) -> dict:
     if "title" in changes:
         c.caption = c.caption.replace(clip.get("title", ""), c.title, 1)
     overrides = style_overrides({**job["options"], **changes})
-    style = get_style(changes.get("style", clip.get("style", "streamer")), overrides)
+    style = get_style(changes.get("style", clip.get("style", "streamer")), overrides,
+                      profiles.get(job["options"].get("profile")))
+    enforce_cap(c, style.hard_cap)
     curve = np.load(d / "curve.npy")
     sil_p = d / "silence.npy"
     silence = np.load(sil_p) if sil_p.exists() else None

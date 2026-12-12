@@ -1,0 +1,18 @@
+{
+  "name": "Shafayat",
+  "description": "Daily movie/series edits in the SKSLAYED style: 13-19 s with a hard 20 s cap, phonk, text-light (one short hook line), sentence title with one emoji, centre 'Shafa' watermark.",
+  "style": "edit",
+  "overrides": {
+    "min_len": 13,
+    "max_len": 19,
+    "hard_cap": 20,
+    "music_mood": "phonk",
+    "captions": false,
+    "watermark": "Shafa",
+    "title_format": "sentence",
+    "title_emojis": ["💀", "🔥"],
+    "tags": ["#edit", "#movie", "#fyp"],
+    "hook": {"duration": 2.5, "font": "Anton", "size": 96, "uppercase": true},
+    "progress_bar": false
+  }
+}

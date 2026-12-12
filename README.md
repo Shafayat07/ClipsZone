@@ -116,6 +116,25 @@ python -m clipszone.cli my_video.mp4 --style podcast
 Shorts, `.srt` subtitles and upload text are saved to `clips/<video title>/`. Run
 `python -m clipszone.cli --help` for every option.
 
+### Channel profiles
+
+A profile holds one channel's settings, so each channel's look is set up once. Profiles
+are JSON files in `profiles/`; two come with the repo:
+
+| Profile | Base style | What it sets |
+|---|---|---|
+| `shafayat` | edit | 13–19 s clips, hard 20 s cap, phonk, no spoken captions (one hook line), sentence title with one 💀/🔥, `Shafa` watermark |
+| `gtaplay` | streamer | facecam must stay visible, Anton hook font, swears bleeped, streamer title formula |
+
+```bash
+python -m clipszone.cli https://www.youtube.com/@channel --profile shafayat
+```
+
+In the web app, pick it under **Channel profile**. A profile sits on top of the preset,
+including the tuning from the channel study, and flags like `--censor` or `--music` still
+override the profile. To add a channel, copy a file in `profiles/` and edit its `overrides`
+(any style setting, with `caption` and `hook` as nested settings).
+
 ### Optional: free local AI judge (Ollama)
 
 1. Install Ollama from https://ollama.com
@@ -149,6 +168,7 @@ cents per video.
 | `CLIPSZONE_COOKIES_FROM_BROWSER` | – | e.g. `chrome`, for age- or bot-gated videos |
 | `CLIPSZONE_DATA` | `./data` | where jobs and clips are stored |
 | `CLIPSZONE_MUSIC` | `./music` | music library root |
+| `CLIPSZONE_PROFILES` | `./profiles` | channel profiles folder |
 
 ### Music
 

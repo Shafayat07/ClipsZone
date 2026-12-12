@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, llm, local_llm, pipeline, youtube
+from . import config, llm, local_llm, pipeline, profiles, youtube
 from .styles import STYLES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -44,6 +44,7 @@ class JobReq(BaseModel):
     emoji: bool | None = None
     censor: bool | None = None
     music: str | None = None
+    profile: str | None = None
 
 
 class BatchReq(JobReq):
@@ -68,7 +69,7 @@ def _submit(job: dict) -> dict:
 
 
 OPTION_KEYS = ("style", "n_clips", "min_len", "max_len", "judge", "language", "jump_cuts",
-               "emoji", "censor", "music")
+               "emoji", "censor", "music", "profile")
 
 
 def _opts(r) -> dict:
@@ -76,6 +77,8 @@ def _opts(r) -> dict:
         raise HTTPException(400, f"Unknown style {r.style}")
     if r.judge not in JUDGES:
         raise HTTPException(400, f"Unknown judge {r.judge}")
+    if getattr(r, "profile", None) and r.profile.lower() not in profiles.load_all():
+        raise HTTPException(400, f"Unknown profile {r.profile}")
     return {k: getattr(r, k, None) for k in OPTION_KEYS}
 
 
@@ -86,6 +89,11 @@ def status():
             "whisper": config.WHISPER_MODEL, "claude_model": config.CLAUDE_MODEL,
             "music": {d.name: len([p for p in d.glob("*") if p.is_file() and not p.name.startswith(".")])
                       for d in config.MUSIC_DIR.iterdir() if d.is_dir()}}
+
+
+@app.get("/api/profiles")
+def list_profiles():
+    return [p.to_dict() for p in profiles.load_all().values()]
 
 
 @app.get("/api/styles")
@@ -120,11 +128,12 @@ def create_batch(req: BatchReq):
 @app.post("/api/upload")
 def upload(file: UploadFile = File(...), style: str = Form("auto"), n_clips: int = Form(5),
            judge: str = Form("auto"), language: str = Form(""), jump_cuts: str = Form(""),
-           emoji: str = Form(""), censor: str = Form(""), music: str = Form("")):
+           emoji: str = Form(""), censor: str = Form(""), music: str = Form(""),
+           profile: str = Form("")):
     tri = lambda v: None if v == "" else v.lower() in ("1", "true", "on", "yes")  # noqa: E731
     req = JobReq(url="", style=style, n_clips=n_clips, judge=judge, language=language or None,
                  jump_cuts=tri(jump_cuts), emoji=tri(emoji), censor=tri(censor),
-                 music=music if music else None)
+                 music=music if music else None, profile=profile or None)
     opts = _opts(req)
     name = re.sub(r"[^\w.\- ]", "_", pathlib.Path(file.filename or "video.mp4").name)
     job = pipeline.new_job({"type": "file", "name": pathlib.Path(name).stem}, opts)

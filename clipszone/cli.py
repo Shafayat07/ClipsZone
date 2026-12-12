@@ -3,6 +3,10 @@
   python -m clipszone.cli https://www.youtube.com/@channel --videos 3 --clips 5
   python -m clipszone.cli https://www.youtube.com/watch?v=XXXX --style streamer
   python -m clipszone.cli my_video.mp4 --style podcast --censor
+  python -m clipszone.cli https://www.youtube.com/@channel --profile shafayat
+
+Profiles (profiles/*.json) hold one channel's settings: clip length and hard cap, title
+format, watermark, censor, fonts. Flags like --censor or --music still override them.
 
 Finished Shorts (+ .srt subtitles and upload text) are copied into ./clips/<video title>/.
 """
@@ -15,7 +19,7 @@ import re
 import shutil
 import sys
 
-from . import pipeline, youtube
+from . import pipeline, profiles, youtube
 from .styles import STYLES
 
 
@@ -27,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="ClipsZone - make Shorts from a channel, video or file")
     ap.add_argument("source", help="YouTube channel / video URL, @handle, or a local video file")
     ap.add_argument("--style", default="auto", choices=["auto", *STYLES])
+    ap.add_argument("--profile", default=None, choices=sorted(profiles.load_all()) or None,
+                    help="channel profile from profiles/*.json (e.g. shafayat, gtaplay)")
     ap.add_argument("--clips", type=int, default=5, help="Shorts per video")
     ap.add_argument("--videos", type=int, default=3, help="for channels: how many videos to clip")
     ap.add_argument("--judge", default="auto", choices=["auto", "local", "ollama", "claude"])
@@ -44,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     opts = {"style": a.style, "n_clips": a.clips, "judge": a.judge, "language": a.language,
             "jump_cuts": a.jump_cuts, "emoji": a.emoji, "censor": a.censor,
             "music": "" if a.music == "none" else a.music, "min_len": a.min_len,
-            "max_len": a.max_len}
+            "max_len": a.max_len, "profile": a.profile}
 
     sources: list[dict] = []
     path = pathlib.Path(a.source)

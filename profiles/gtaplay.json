@@ -1,0 +1,15 @@
+{
+  "name": "GTAplay",
+  "description": "Streamer clips: facecam always visible, Anton headers, heavy SFX and captions, punch-in on the punchline, swears bleeped.",
+  "style": "streamer",
+  "overrides": {
+    "facecam_required": true,
+    "censor": true,
+    "title_format": "streamer",
+    "title_emojis": ["😭", "💀", "🔥"],
+    "hook": {"font": "Anton", "size": 92},
+    "sfx_whoosh": true,
+    "sfx_boom": true,
+    "zoom_punch": true
+  }
+}
