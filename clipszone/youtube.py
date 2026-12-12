@@ -11,7 +11,9 @@ from __future__ import annotations
 import json
 import logging
 import pathlib
+import random
 import re
+import time
 from typing import Any, Callable
 
 import yt_dlp
@@ -28,6 +30,43 @@ class _Quiet:
     def info(self, msg): pass
     def warning(self, msg): pass
     def error(self, msg): pass
+
+
+TRANSIENT = re.compile(r"confirm you.?re not a bot|sign in to confirm|http error 429|too many requests|"
+                       r"http error 403|http error 5\d\d|timed? ?out|connection (?:reset|aborted|refused)|"
+                       r"remote end closed|temporarily unavailable|unable to download (?:video|webpage)",
+                       re.I)
+BOT_CHECK = re.compile(r"confirm you.?re not a bot|sign in to confirm", re.I)
+
+
+def _retry(what: str, fn: Callable[[], Any]) -> Any:
+    """Run a yt-dlp call, retrying transient failures (bot checks, rate limits, network) with
+    exponential backoff. Permanent errors (private, removed, no such channel) fail at once."""
+    tries = max(1, config.YT_RETRIES)
+    for k in range(tries):
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            msg = str(e)
+            if k == tries - 1 or not TRANSIENT.search(msg):
+                if BOT_CHECK.search(msg) and not (config.COOKIES_FROM_BROWSER or config.COOKIES_FILE):
+                    raise RuntimeError(
+                        f"{what}: YouTube asked to confirm you're not a bot (tried {k + 1}x). "
+                        "Sign in to YouTube in your browser and set CLIPSZONE_COOKIES_FROM_BROWSER="
+                        "chrome (or firefox/edge), then run again.") from e
+                raise
+            wait = config.YT_RETRY_WAIT * (2 ** k) + random.uniform(0, config.YT_RETRY_WAIT)
+            log.warning("%s failed (%s) - retry %d/%d in %.0fs", what,
+                        msg.strip().splitlines()[0][:160] if msg.strip() else type(e).__name__,
+                        k + 2, tries, wait)
+            time.sleep(wait)
+
+
+def _download(what: str, opts: dict, url: str) -> None:
+    def go():
+        with _ydl(**opts) as ydl:
+            ydl.download([url])
+    _retry(what, go)
 
 
 def _ydl(**opts) -> yt_dlp.YoutubeDL:
@@ -59,9 +98,11 @@ def list_channel_videos(channel: str, limit: int = 30) -> list[dict[str, Any]]:
     base = normalize_channel_url(channel)
     out: dict[str, dict] = {}
     for tab in ("videos", "streams"):
-        try:
+        def go(tab=tab):
             with _ydl(extract_flat="in_playlist", playlistend=limit) as ydl:
-                info = ydl.extract_info(f"{base}/{tab}", download=False)
+                return ydl.extract_info(f"{base}/{tab}", download=False)
+        try:
+            info = _retry(f"Listing {tab}", go)
         except Exception:
             continue
         for e in (info or {}).get("entries") or []:
@@ -95,9 +136,10 @@ def fetch_info(url: str, with_comments: bool = True, max_comments: int = 400) ->
         opts.update(getcomments=True, extractor_args={
             "youtube": {"max_comments": [str(max_comments), "all", "0", "0"],
                         "comment_sort": ["top"]}})
-    with _ydl(**opts) as ydl:
-        info = ydl.extract_info(url, download=False)
-    return ydl.sanitize_info(info)
+    def go():
+        with _ydl(**opts) as ydl:
+            return ydl.sanitize_info(ydl.extract_info(url, download=False))
+    return _retry("Reading video info", go)
 
 
 def download_video(url: str, out_dir: pathlib.Path, progress: Progress | None = None) -> pathlib.Path:
@@ -114,8 +156,7 @@ def download_video(url: str, out_dir: pathlib.Path, progress: Progress | None = 
         "outtmpl": str(out_dir / "source.%(ext)s"),
         "progress_hooks": [hook],
     }
-    with _ydl(**opts) as ydl:
-        ydl.download([url])
+    _download("Video download", opts, url)
     files = sorted(out_dir.glob("source.*"), key=lambda p: p.stat().st_size, reverse=True)
     files = [f for f in files if f.suffix not in (".part", ".json", ".ytdl")]
     if not files:
@@ -131,8 +172,7 @@ def download_audio(url: str, out_dir: pathlib.Path, progress: Progress | None = 
 
     opts = {"format": "ba[ext=m4a]/ba/b", "outtmpl": str(out_dir / "audio.%(ext)s"),
             "progress_hooks": [hook]}
-    with _ydl(**opts) as ydl:
-        ydl.download([url])
+    _download("Audio download", opts, url)
     files = [f for f in out_dir.glob("audio.*") if f.suffix not in (".part", ".ytdl")]
     if not files:
         raise RuntimeError("Audio download failed")
@@ -160,8 +200,7 @@ def download_section(url: str, out: pathlib.Path, start: float, end: float) -> p
         for f in out.parent.glob(stem.name + ".*"):
             f.unlink(missing_ok=True)
         opts["force_keyframes_at_cuts"] = keyframes
-        with _ydl(**opts) as ydl:
-            ydl.download([url])
+        _download("Section download", opts, url)
         files = [f for f in out.parent.glob(stem.name + ".*") if f.suffix in (".mp4", ".mkv", ".webm")]
         if not files:
             continue
@@ -184,8 +223,7 @@ def download_live_chat(url: str, out_dir: pathlib.Path) -> pathlib.Path | None:
     opts = {"skip_download": True, "writesubtitles": True, "subtitleslangs": ["live_chat"],
             "outtmpl": str(out_dir / "chat.%(ext)s")}
     try:
-        with _ydl(**opts) as ydl:
-            ydl.download([url])
+        _download("Chat replay", opts, url)
     except Exception:
         return None
     hits = list(out_dir.glob("chat*.live_chat.json"))
@@ -197,8 +235,7 @@ def download_auto_captions(url: str, out_dir: pathlib.Path, lang: str = "en") ->
             "subtitleslangs": [lang, f"{lang}.*", f"{lang}-orig"], "subtitlesformat": "json3",
             "outtmpl": str(out_dir / "captions.%(ext)s")}
     try:
-        with _ydl(**opts) as ydl:
-            ydl.download([url])
+        _download("Captions", opts, url)
     except Exception:
         return None
     hits = sorted(out_dir.glob("captions*.json3"))

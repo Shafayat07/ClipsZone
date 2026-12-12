@@ -40,6 +40,10 @@ USE_LLM = os.environ.get("CLIPSZONE_USE_LLM", "auto")  # used by the claude judg
 # yt-dlp cookies (e.g. CLIPSZONE_COOKIES_FROM_BROWSER=chrome) for age/bot-gated videos
 COOKIES_FROM_BROWSER = os.environ.get("CLIPSZONE_COOKIES_FROM_BROWSER", "")
 COOKIES_FILE = os.environ.get("CLIPSZONE_COOKIES_FILE", "")
+# yt-dlp: retry transient failures ("confirm you're not a bot", 429, timeouts) this many
+# times in total, waiting YT_RETRY_WAIT, 2x, 4x... seconds (plus jitter) in between.
+YT_RETRIES = int(os.environ.get("CLIPSZONE_YT_RETRIES", "3"))
+YT_RETRY_WAIT = float(os.environ.get("CLIPSZONE_YT_RETRY_WAIT", "6"))
 
 # Output
 OUT_W, OUT_H, OUT_FPS = 1080, 1920, 30
