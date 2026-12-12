@@ -37,15 +37,19 @@ is available, but only if you choose it.
 | Preset | Look |
 |---|---|
 | **Auto** | reads the video (live chat, faces, talking, scene cuts, title) and picks one of the presets below |
-| **Streamer Clip** | auto-detected facecam on top, gameplay below; yellow-highlight caps captions; whoosh + boom; punch-in on the peak |
+| **Streamer Clip** | auto-detected facecam on top, gameplay below; yellow-highlight caps captions; whoosh + boom; punch-in, shake and flash on the peak; swears bleeped by default |
 | **Podcast (Hormozi)** | face-tracked crop, or both people stacked for a two-person shot; 1–2 huge words with a green highlight; colour emoji; **jump cuts** remove the pauses |
 | **Movie / Series** | scene over a blurred background; "Part 1"-style condensed title; clean subtitles; sad/phonk bed; progress bar |
 | **Funny / Meme** | comic font (Komika-style), colour emoji, boom on the punchline, goofy music |
 | **Hype Edit** | crop that follows the action, condensed caps, phonk bed, punch-ins, progress bar |
+| **Movie Edit (skslayed)** | full-frame crop, dialogue replaced by one phonk track, shots cut on the beat, slow-mo + freeze on the punchline, black & white "sigma" tail of the main character, one hook line, 13–19 s. Never picked by Auto; choose it or use a profile |
 
-   Extra switches you can set for any preset: jump cuts, colour emoji, **censor swears**
-   (masked in the captions and bleeped in the audio, which helps monetization), and the
-   music mood.
+   Every preset gets a light colour grade and a slow push-in, and punch zooms ease in and
+   out. Extra switches you can set for any preset: jump cuts, colour emoji, **censor swears**
+   (masked in the captions and bleeped in the audio, which helps monetization), the music
+   mood, **hook first** (open on the payoff, rewind to the set-up, end where it started so
+   the Short loops), an **original voiceover** (free local TTS, below) and **60 fps** for
+   gameplay.
 
 5. **Review and tweak** in the browser: watch each clip with its score and why it was
    picked, edit the hook or title, switch style, re-render, and download the video, the
@@ -58,7 +62,7 @@ is available, but only if you choose it.
 | 10-hour livestream | Downloads **audio only** to analyse (about 60 MB/hour), then downloads only the minutes it clips. Audio is analysed in chunks, so RAM stays low. Whisper only transcribes the candidate moments. |
 | Past stream with chat replay | Chat speed and emotes become the strongest signal after the heatmap |
 | Popular video | YouTube's most-replayed heatmap leads the ranking |
-| Facecam + gameplay | Detects the facecam corner and builds a split screen |
+| Facecam + gameplay | Detects the facecam corner (YuNet face detector) and builds a split screen. A profile can pin the facecam box once per streamer; if a profile needs the facecam and none is found, the whole frame is kept and the job warns |
 | Two-person podcast / interview | Detects both faces and stacks them top and bottom |
 | One person talking, vlog, IRL | Face-tracked crop, re-centred on every shot change |
 | Sports / gameplay without a face | Crop follows the motion (Hype Edit), or blurred letterbox |
@@ -69,7 +73,9 @@ is available, but only if you choose it.
 | Swearing | Optional censor: masked captions + bleep |
 | Not English | Whisper detects the language (or set it); captions and hooks use what was said |
 | No Whisper / slow PC | Falls back to YouTube's own captions for word timings |
-| Bot check / age-gated | `CLIPSZONE_COOKIES_FROM_BROWSER=chrome` uses your logged-in browser |
+| Bot check / age-gated | Retries 3 times with backoff; if it persists, `CLIPSZONE_COOKIES_FROM_BROWSER=chrome` uses your logged-in browser |
+| Job failed half-way | `python -m clipszone.cli --resume JOB_ID` (or **Resume** in the web app) reuses the downloads, analysis, transcripts and finished clips |
+| Same video again | Transcripts are cached per video, so it is never transcribed twice |
 | Your own file | Upload in the browser or pass a file to the command line |
 
 ## Quick start
@@ -123,8 +129,8 @@ are JSON files in `profiles/`; two come with the repo:
 
 | Profile | Base style | What it sets |
 |---|---|---|
-| `shafayat` | edit | 13–19 s clips, hard 20 s cap, phonk, no spoken captions (one hook line), sentence title with one 💀/🔥, `Shafa` watermark |
-| `gtaplay` | streamer | facecam must stay visible, Anton hook font, swears bleeped, streamer title formula |
+| `shafayat` | skslayed | beat-synced phonk movie edits, 13–19 s, hard 20 s cap, one hook line, hook first, sentence title with one 💀/🔥, `Shafa` watermark |
+| `gtaplay` | streamer | facecam must stay visible, Anton hook font, swears bleeped, hook first, 60 fps, streamer title formula |
 
 ```bash
 python -m clipszone.cli https://www.youtube.com/@channel --profile shafayat
@@ -134,6 +140,25 @@ In the web app, pick it under **Channel profile**. A profile sits on top of the 
 including the tuning from the channel study, and flags like `--censor` or `--music` still
 override the profile. To add a channel, copy a file in `profiles/` and edit its `overrides`
 (any style setting, with `caption` and `hook` as nested settings).
+
+To pin a streamer's facecam once (useful when they look away or use overlays):
+
+```bash
+python -m clipszone.facecam gtaplay path/to/one_of_their_streams.mp4
+```
+
+It finds the facecam and saves it as `facecam_rect` in the profile. Set it by hand with
+`--rect x,y,w,h` (fractions of the frame, e.g. `--rect 0.72,0.04,0.26,0.3`).
+
+### Optional: original voiceover (free, local)
+
+`--voiceover auto` (or **Voiceover** in the web app, or `"voiceover": "kokoro"` in a
+profile) adds three short spoken lines written from the clip: a hook over the opening,
+context after the set-up starts, and a payoff line just before the moment. The clip's
+audio ducks under the voice. It uses [Kokoro](https://github.com/thewh1teagle/kokoro-onnx)
+or [Piper](https://github.com/OHF-Voice/piper1-gpl); neither is installed by default.
+See `assets/voices/README.md` for the two-minute setup. Without them, clips render as
+usual and the job says what is missing.
 
 ### Optional: free local AI judge (Ollama)
 
@@ -158,7 +183,8 @@ cents per video.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `CLIPSZONE_WHISPER_MODEL` | `small` | `tiny` / `base` / `small` / `medium` / `large-v3` / `off` |
+| `CLIPSZONE_WHISPER_MODEL` | `small` | `tiny` / `base` / `small` / `medium` / `large-v3` / `off`; used for the clips that get rendered |
+| `CLIPSZONE_WHISPER_SCREEN_MODEL` | `base` | cheaper model for screening candidate moments (set to the same as above to use one model) |
 | `CLIPSZONE_WHISPER_DEVICE` | `auto` | `cpu` / `cuda` |
 | `CLIPSZONE_JUDGE` | `auto` | `auto` (Ollama if running, else built-in) / `local` / `ollama` / `claude` |
 | `CLIPSZONE_OLLAMA_MODEL` | `qwen2.5:7b` | local AI model for the Ollama judge |
@@ -169,6 +195,11 @@ cents per video.
 | `CLIPSZONE_DATA` | `./data` | where jobs and clips are stored |
 | `CLIPSZONE_MUSIC` | `./music` | music library root |
 | `CLIPSZONE_PROFILES` | `./profiles` | channel profiles folder |
+| `CLIPSZONE_CACHE` | `./data/cache` | transcript cache |
+| `CLIPSZONE_YT_RETRIES` / `CLIPSZONE_YT_RETRY_WAIT` | `3` / `6` | yt-dlp attempts and first wait (seconds, doubles each time) |
+| `CLIPSZONE_FACE_DETECTOR` | `yunet` | `yunet` or the older `haar` |
+| `CLIPSZONE_FACE_MATCH_DOWNLOAD` | `1` | `0` stops the one-time SFace download (skslayed tail matching) |
+| `CLIPSZONE_VOICES` | `./assets/voices` | Kokoro / Piper voice models |
 
 ### Music
 
@@ -210,11 +241,14 @@ signals (1-s grid): heatmap · chat · comments · audio · language
         │  weighted fusion → engagement curve
         ▼
 candidate windows around peaks (set-up before, payoff after, sentence-snapped, no overlap)
-        │  Whisper on just those windows → word timings
-        │  optional Claude re-rank + trim + hook/title/hashtags
+        │  YouTube captions, or Whisper base on windows without words (cached per video)
+        │  judge (built-in / Ollama / Claude) → hook, title, hashtags
+        │  Whisper small on the clips that get rendered → accurate captions
         ▼
-reframe (face detection → split / crop / blur-fit) → ASS karaoke captions
-        → ffmpeg: zoom punches, SFX, ducked music, −14 LUFS, 1080×1920 H.264
+reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
+        → optional: hook-first re-cut, beat edit, local TTS voiceover
+        → ffmpeg: grade, push-in, punch zooms, shake/flash, SFX, ducked music, −14 LUFS,
+          1080×1920 H.264 (30 or 60 fps)
 ```
 
 | File | Role |
@@ -230,7 +264,12 @@ reframe (face detection → split / crop / blur-fit) → ASS karaoke captions
 | `clipszone/reframe.py` | facecam / face detection → layout plan |
 | `clipszone/captions.py` | animated word-by-word ASS captions + hook |
 | `clipszone/render.py` | the ffmpeg render graph |
-| `clipszone/styles.py` | the five edit presets + research-profile tuning |
+| `clipszone/styles.py` | the edit presets + research-profile tuning |
+| `clipszone/profiles.py`, `profiles/` | per-channel profiles |
+| `clipszone/facecam.py` | find and save a streamer's facecam box |
+| `clipszone/beatedit.py` | skslayed beat-synced edits |
+| `clipszone/voiceover.py` | optional local TTS voiceover |
+| `clipszone/music.py` | music library: deterministic picks + licence credits |
 | `clipszone/pipeline.py` | job orchestration, re-render |
 | `clipszone/server.py`, `web/` | FastAPI backend + single-page UI |
 | `tools/analyze_channels.py` | the 100-channel style study |
@@ -241,9 +280,11 @@ reframe (face detection → split / crop / blur-fit) → ASS karaoke captions
 python -m pytest
 ```
 
-The 20 tests cover signal parsing, clip selection, captions, emoji, censoring, jump cuts,
-chunked audio analysis, auto style, the built-in and Ollama judges, the command line, and
-full end-to-end renders.
+The 76 tests (one is skipped unless the Kokoro voice model is installed) cover signal
+parsing, clip selection, captions, emoji, censoring, jump cuts, chunked audio analysis,
+auto style, the built-in and Ollama judges, profiles and titles, music tracking, facecam
+detection, the edit effects, hook-first, voiceover, beat edits, retries, the transcript
+cache, resuming, the command line, and full end-to-end renders.
 
 ## Use it responsibly
 
