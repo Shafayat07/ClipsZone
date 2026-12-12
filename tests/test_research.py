@@ -112,3 +112,21 @@ def test_rebuild_and_profile_gate(tmp_path):
     prof = json.loads((tmp_path / "style_profile.json").read_text(encoding="utf-8"))
     assert prof["niches"]["streamer"]["channels"] == 1
     assert "streamer" not in styles.apply_research_profile(tmp_path / "style_profile.json")
+
+
+def test_titles_follow_study():
+    from clipszone import judge, styles
+    from clipszone.scoring import Candidate
+    words = [{"w": w, "s": 10 + i * .4, "e": 10.3 + i * .4}
+             for i, w in enumerate("bro what are you doing no way he actually did that haha".split())]
+    s = styles.get_style("streamer")
+    for share, want in ((0.0, False), (1.0, True)):
+        s.title_emoji = share
+        used = set()
+        for start in (0., 20., 40.):
+            c = Candidate(start=start, end=start + 30, peak=start + 10, score=.8, reasons={})
+            judge.write_text(c, words, {"channel": "xQc Clips"}, "xQc plays Elden Ring for the first time",
+                             "u", used, s)
+            assert any(ord(ch) > 0x1F000 for ch in c.title) == want, c.title
+            assert len(c.title) <= s.title_max + 3 and c.title.lower().count("xqc") == 1
+            assert "#twitch" in c.hashtags and c.hashtags[0] == "#shorts"

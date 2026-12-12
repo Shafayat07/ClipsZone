@@ -12,21 +12,37 @@ This is the playbook ClipsZone is built on. It has two layers:
    writes `research/report.md` and `research/style_profile.json`, and ClipsZone then
    tunes its presets from those numbers automatically.
 
-> **First measured run (December 2026).** The first 100-channel run's search mostly found
-> channels that aren't clippers (musicians, kids' shows, studios), because YouTube's
-> results drift off topic after the first page. After filtering, 19 real clipping channels
-> (79 Shorts) were left; see `research/report.md`. That's enough for a first look, not for
-> firm numbers, so rerun with the improved search for a bigger sample. What it showed:
+> **Measured study (December 2026): 48 clipping channels, 213 Shorts.** The second run,
+> with the improved search, found 62 channels. 14 of them, checked by hand, turned out to
+> post their own content and are listed in `research/exclude.txt`. Full numbers are in
+> `research/report.md`.
 >
-> - **Length:** median 35–39 s; the middle half of clips run about 23–59 s.
-> - **Layout:** full-screen crop is most common (57%); split screen 20% (26% for streamer
->   clips); blurred letterbox 23%.
-> - **Captions:** around the middle of the screen (0.47–0.53 of the height), not the bottom.
-> - **Editing pace:** slow, one cut every 6–10 s. Clippers keep a moment running rather
->   than chopping it up.
-> - **Music:** rare under streamer clips (15%) and podcast clips (7%). Common under movie
->   and edit Shorts (73% for movie), often bass-heavy, around 110–130 BPM.
-> - **Titles:** about 58 characters; emoji in about a quarter; "Part N" is rare (3%).
+> | | Streamer | Podcast | Movie/TV | Anime edits | Sports |
+> |---|---|---|---|---|---|
+> | Channels / Shorts | 19 / 87 | 9 / 41 | 7 / 32 | 8 / 28 | 5 / 25 |
+> | Typical length (middle half) | 25–56 s | 23–40 s | 17–31 s | 11–38 s | 20–35 s |
+> | Cuts per second | 0.02 | 0.19 | 0.22 | 0.6 | 0.09 |
+> | Split / crop / blurred letterbox | 33 / 31 / 36% | 12 / 71 / 17% | 9 / 50 / 41% | 11 / 50 / 39% | 20 / 76 / 4% |
+> | Caption height (0 = top) | 0.49 | 0.61 | 0.56 | 0.56 | 0.49 |
+> | Background music | 33% | 7% | 41% | 57% | 36% |
+> | Bass-heavy (phonk/trap) | 14% | 0% | 19% | 50% | 16% |
+> | Emoji in title | 44% | 24% | 62% | 21% | 44% |
+>
+> - **Streamer clips are barely edited:** one continuous moment, with captions and sometimes
+>   a facecam split, and no music in two out of three.
+> - **Podcast clips** are short (about 30 s), full-screen on the speaker, with captions a
+>   little below the middle and almost never music.
+> - **Anime edits** are the opposite: fast cuts (one every 1.7 s), and half of them use
+>   bass-heavy phonk.
+> - **Captions** sit around the middle of the screen in every niche, not at the bottom.
+> - **Titles** run about 50 characters. They often end in a reaction emoji (😭 💀 🥶 🔥 👀) and
+>   rarely use "Part N". The most common hashtags besides #shorts are #twitch, #kick,
+>   #clips, #viral, #fyp and #edit.
+> - **Music** could not be named: only 1% of Shorts credit a song. The numbers above come
+>   from listening to the audio.
+>
+> ClipsZone's presets take their length, caption height, music, title length, title-emoji
+> rate and hashtags from these numbers (`research/style_profile.json`).
 
 ---
 

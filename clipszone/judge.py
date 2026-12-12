@@ -15,6 +15,7 @@ import re
 import numpy as np
 
 from . import textkit as tk
+from .emoji import strip_emoji
 from .scoring import Candidate
 from .signals.transcript import HOOK_WORDS, sentences
 
@@ -157,10 +158,31 @@ def best_quote(c: Candidate, words: list[dict]) -> str:
     return best.strip().rstrip(",;:")
 
 
+# Reaction emoji the top clipping channels end their titles with, per clip category.
+TITLE_EMOJI = {"funny": ["😭", "💀", "😂"], "rage": ["💀", "😡"], "shock": ["😳", "🤯", "💀"],
+               "clutch": ["🔥", "🥶"], "story": ["👀", "😳"], "hot_take": ["👀", "🤔"],
+               "wholesome": ["🥹", "❤️"], "other": ["👀", "🔥", "😭"]}
+
+
+def _frac(seed: float) -> float:
+    return int(hashlib.md5(f"t{seed:.1f}".encode()).hexdigest(), 16) % 1000 / 1000
+
+
+def _fit(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    cut = text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-|")
+    return cut + "..."
+
+
 def write_text(c: Candidate, words: list[dict], info: dict | None, video_title: str,
-               url: str = "", used_hooks: set[str] | None = None) -> None:
+               url: str = "", used_hooks: set[str] | None = None, style=None) -> None:
     """Fill in category, hook, title, hashtags and description. `used_hooks` (shared across
-    the clips of one video) keeps every clip's hook different."""
+    the clips of one video) keeps every clip's hook different. Title length, emoji use and
+    niche hashtags follow the style, which is tuned from the channel study."""
+    title_max = getattr(style, "title_max", 60)
+    emoji_share = getattr(style, "title_emoji", 0.4)
+    style_tags = list(getattr(style, "tags", ("#viral",)))
     used_hooks = used_hooks if used_hooks is not None else set()
     name = creator_name(info)
     if not c.category:
@@ -176,16 +198,26 @@ def write_text(c: Candidate, words: list[dict], info: dict | None, video_title: 
         hook = tpl.format(name=name, quote=quote).strip()
         c.hook = re.sub(r"\s+", " ", hook)[:60]
     if not c.title:
-        base = c.hook.strip('"').rstrip(".")
-        title = f"{base} | {name}" if name and name.lower() not in base.lower() else base
-        if len(title) < 30 and video_title:
-            title = f"{title} | {video_title.split('|')[0].strip()}"
-        c.title = title[:90]
+        base = strip_emoji(c.hook).strip().strip('"').rstrip(".")
+        # Top clipping titles run ~50 characters: add the source video's topic to short ones.
+        topic = video_title.split("|")[0].strip() if len(base) < 32 else ""
+        title = base
+        if name and name.lower() not in (base + " " + topic).lower():
+            title = f"{title} | {name}"
+        if topic:
+            title = f"{title} | {topic}"
+        title = _fit(title, title_max)
+        if _frac(c.start) < emoji_share and not re.search(r"[\U0001F300-\U0001FAFF]", title):
+            title = f"{title} {_pick(TITLE_EMOJI.get(c.category, TITLE_EMOJI['other']), c.start, '')}"
+        c.title = title
+    else:
+        c.title = _fit(c.title, max(title_max, 70))
     if not c.hashtags:
         tags = ["#shorts"]
         if name:
             tags.append("#" + re.sub(r"\W", "", name).lower())
         tags.append(CATEGORY_TAGS.get(c.category, "#viral"))
+        tags += style_tags
         tags += ["#" + k for k in tk.keywords(" ".join(w["w"] for w in _words_in(words, c.start, c.end)), 2)]
         seen = []
         for t in tags:

@@ -1,26 +1,26 @@
 {
   "overall": {
-    "n": 273,
+    "n": 213,
     "duration": {
       "p25": 20.0,
       "median": 31.0,
-      "p75": 48.0
+      "p75": 47.0
     },
-    "cuts_per_sec_median": 0.1,
-    "lufs_median": -15.6,
-    "caption_y_median": 0.51,
+    "cuts_per_sec_median": 0.09,
+    "lufs_median": -15.2,
+    "caption_y_median": 0.53,
     "layouts": {
       "split": 0.21,
-      "full_crop": 0.53,
-      "blur_fit": 0.26
+      "full_crop": 0.49,
+      "blur_fit": 0.3
     },
     "music_attributed_share": 0.0,
     "music_share": 0.33,
     "music_beat_share": 0.31,
-    "music_ambient_share": 0.03,
-    "music_bass_heavy_share": 0.16,
+    "music_ambient_share": 0.02,
+    "music_bass_heavy_share": 0.17,
     "music_bpm": {
-      "p25": 90.5,
+      "p25": 96.0,
       "median": 112.0,
       "p75": 144.0
     },
@@ -40,30 +40,22 @@
       ]
     ],
     "title": {
-      "avg_len": 52.8,
-      "emoji_share": 0.37,
-      "caps_word_share": 0.12,
-      "part_n_share": 0.01,
+      "avg_len": 49.7,
+      "emoji_share": 0.4,
+      "caps_word_share": 0.14,
+      "part_n_share": 0.0,
       "question_share": 0.07,
       "top_words": [
         [
           "shorts",
-          41
-        ],
-        [
-          "funny",
-          21
+          31
         ],
         [
           "edit",
           18
         ],
         [
-          "spongebob",
-          17
-        ],
-        [
-          "clips",
+          "funny",
           17
         ],
         [
@@ -71,44 +63,24 @@
           15
         ],
         [
-          "podcast",
+          "clips",
           13
         ],
         [
           "twitch",
-          13
-        ],
-        [
-          "gaming",
-          11
+          12
         ],
         [
           "ranking",
           9
         ],
         [
+          "spongebob",
+          9
+        ],
+        [
           "viral",
           9
-        ],
-        [
-          "fyp",
-          9
-        ],
-        [
-          "out",
-          8
-        ],
-        [
-          "anime",
-          8
-        ],
-        [
-          "who",
-          8
-        ],
-        [
-          "trending",
-          8
         ],
         [
           "ishowspeed",
@@ -119,7 +91,19 @@
           8
         ],
         [
+          "fyp",
+          8
+        ],
+        [
           "hindi",
+          7
+        ],
+        [
+          "anime",
+          7
+        ],
+        [
+          "who",
           7
         ],
         [
@@ -127,15 +111,7 @@
           7
         ],
         [
-          "gta",
-          7
-        ],
-        [
           "cenat",
-          7
-        ],
-        [
-          "about",
           7
         ],
         [
@@ -159,43 +135,59 @@
           6
         ],
         [
-          "event",
+          "out",
           6
         ],
         [
-          "get",
+          "maya",
           6
+        ],
+        [
+          "speed",
+          6
+        ],
+        [
+          "moment",
+          5
+        ],
+        [
+          "clix",
+          5
+        ],
+        [
+          "event",
+          5
+        ],
+        [
+          "ultimate",
+          5
+        ],
+        [
+          "impaulsive",
+          5
         ]
       ]
     },
     "top_hashtags": [
       [
         "#shorts",
-        91
+        72
       ],
       [
         "#twitch",
-        29
-      ],
-      [
-        "#gaming",
-        27
-      ],
-      [
-        "#spongebob",
-        21
+        23
       ],
       [
         "#clips",
-        21
-      ],
-      [
-        "#fyp",
         17
       ],
       [
         "#viral",
         16
+      ],
+      [
+        "#fyp",
+        14
       ],
       [
         "#edit",
@@ -210,20 +202,12 @@
         12
       ],
       [
-        "#funny",
-        11
-      ],
-      [
-        "#streamer",
+        "#spongebob",
         11
       ],
       [
         "#ishowspeed",
         11
-      ],
-      [
-        "#funnyshorts",
-        10
       ],
       [
         "#maya",
@@ -234,70 +218,78 @@
         10
       ],
       [
+        "#streamer",
+        9
+      ],
+      [
         "#mayahiga",
         9
       ],
       [
-        "#podcast",
-        9
+        "#4kanime",
+        8
       ],
       [
-        "#gamer",
-        9
+        "#xqc",
+        7
       ],
       [
         "#anime",
-        8
+        7
+      ],
+      [
+        "#funnyshorts",
+        7
+      ],
+      [
+        "#funny",
+        7
+      ],
+      [
+        "#gta6",
+        7
       ]
     ],
-    "channels": 62
+    "channels": 48
   },
   "niches": {
     "streamer": {
-      "n": 108,
+      "n": 87,
       "duration": {
-        "p25": 20.75,
-        "median": 35.5,
-        "p75": 54.25
+        "p25": 24.5,
+        "median": 41.0,
+        "p75": 56.0
       },
       "cuts_per_sec_median": 0.02,
-      "lufs_median": -16.9,
-      "caption_y_median": 0.47,
+      "lufs_median": -16.5,
+      "caption_y_median": 0.49,
       "layouts": {
-        "split": 0.31,
-        "full_crop": 0.39,
-        "blur_fit": 0.3
+        "split": 0.33,
+        "full_crop": 0.31,
+        "blur_fit": 0.36
       },
       "music_attributed_share": 0.0,
-      "music_share": 0.35,
-      "music_beat_share": 0.3,
+      "music_share": 0.33,
+      "music_beat_share": 0.29,
       "music_ambient_share": 0.05,
-      "music_bass_heavy_share": 0.12,
+      "music_bass_heavy_share": 0.14,
       "music_bpm": {
         "p25": 89.0,
-        "median": 110.0,
-        "p75": 134.75
+        "median": 103.0,
+        "p75": 129.0
       },
       "music_credited_share": 0.0,
       "top_music": [],
       "title": {
-        "avg_len": 54.9,
-        "emoji_share": 0.42,
-        "caps_word_share": 0.08,
+        "avg_len": 51.5,
+        "emoji_share": 0.44,
+        "caps_word_share": 0.09,
         "part_n_share": 0.01,
-        "question_share": 0.1,
+        "question_share": 0.09,
         "top_words": [
           [
             "shorts",
-            18
-          ],
-          [
-            "gaming",
-            11
-          ],
-          [
-            "funny",
-            9
+            15
           ],
           [
             "ishowspeed",
@@ -312,27 +304,23 @@
             7
           ],
           [
-            "twitch",
-            7
-          ],
-          [
             "lacy",
             7
           ],
           [
-            "event",
+            "twitch",
             6
           ],
           [
-            "gta",
-            6
+            "event",
+            5
           ],
           [
             "tyler",
             5
           ],
           [
-            "all",
+            "funny",
             5
           ],
           [
@@ -344,15 +332,11 @@
             5
           ],
           [
-            "fyp",
-            5
-          ],
-          [
-            "get",
+            "all",
             4
           ],
           [
-            "who",
+            "fyp",
             4
           ],
           [
@@ -364,15 +348,11 @@
             4
           ],
           [
-            "lucia",
-            4
-          ],
-          [
-            "cartoon",
-            4
-          ],
-          [
             "fanum",
+            4
+          ],
+          [
+            "gta",
             4
           ],
           [
@@ -385,6 +365,10 @@
           ],
           [
             "boxing",
+            3
+          ],
+          [
+            "get",
             3
           ],
           [
@@ -406,21 +390,33 @@
           [
             "fuslie",
             3
+          ],
+          [
+            "who",
+            3
+          ],
+          [
+            "qtcinderella",
+            3
+          ],
+          [
+            "meets",
+            3
+          ],
+          [
+            "rekkles",
+            3
           ]
         ]
       },
       "top_hashtags": [
         [
           "#shorts",
-          43
-        ],
-        [
-          "#gaming",
-          22
+          32
         ],
         [
           "#twitch",
-          18
+          12
         ],
         [
           "#kick",
@@ -435,31 +431,11 @@
           10
         ],
         [
-          "#funny",
-          9
-        ],
-        [
           "#viral",
           9
         ],
         [
-          "#gamer",
-          9
-        ],
-        [
-          "#gta6",
-          8
-        ],
-        [
-          "#funnycartoon",
-          8
-        ],
-        [
           "#xqc",
-          7
-        ],
-        [
-          "#fyp",
           7
         ],
         [
@@ -467,11 +443,11 @@
           7
         ],
         [
-          "#funnyshorts",
+          "#gta6",
           7
         ],
         [
-          "#livestream",
+          "#gaming",
           7
         ],
         [
@@ -479,69 +455,81 @@
           6
         ],
         [
-          "#cartoonshorts",
+          "#livestream",
           6
         ],
         [
-          "#3danimation",
-          6
+          "#loltyler1",
+          5
         ],
         [
-          "#mmorpg",
-          6
+          "#tyler1",
+          5
+        ],
+        [
+          "#lolclips",
+          5
+        ],
+        [
+          "#qtcinderella",
+          5
+        ],
+        [
+          "#funny",
+          5
+        ],
+        [
+          "#speed",
+          5
+        ],
+        [
+          "#cinna",
+          5
+        ],
+        [
+          "#cinnaclips",
+          5
         ]
       ],
-      "channels": 25
+      "channels": 19
     },
     "podcast": {
-      "n": 56,
+      "n": 41,
       "duration": {
         "p25": 23.0,
-        "median": 32.0,
-        "p75": 41.5
+        "median": 30.0,
+        "p75": 40.0
       },
-      "cuts_per_sec_median": 0.15,
-      "lufs_median": -16.05,
-      "caption_y_median": 0.59,
+      "cuts_per_sec_median": 0.19,
+      "lufs_median": -16.0,
+      "caption_y_median": 0.61,
       "layouts": {
-        "full_crop": 0.64,
-        "blur_fit": 0.16,
-        "split": 0.2
+        "full_crop": 0.71,
+        "blur_fit": 0.17,
+        "split": 0.12
       },
       "music_attributed_share": 0.0,
       "music_share": 0.07,
       "music_beat_share": 0.05,
       "music_ambient_share": 0.02,
-      "music_bass_heavy_share": 0.02,
+      "music_bass_heavy_share": 0.0,
       "music_bpm": {
-        "p25": 91.0,
-        "median": 112.0,
-        "p75": 148.5
+        "p25": 130.25,
+        "median": 148.5,
+        "p75": 166.75
       },
       "music_credited_share": 0.0,
       "top_music": [],
       "title": {
-        "avg_len": 50.7,
-        "emoji_share": 0.18,
-        "caps_word_share": 0.2,
+        "avg_len": 43.4,
+        "emoji_share": 0.24,
+        "caps_word_share": 0.28,
         "part_n_share": 0.0,
-        "question_share": 0.09,
+        "question_share": 0.12,
         "top_words": [
           [
             "shorts",
-            14
-          ],
-          [
-            "podcast",
-            13
-          ],
-          [
-            "clips",
-            8
-          ],
-          [
-            "trending",
-            8
+            7
           ],
           [
             "ultimate",
@@ -552,19 +540,11 @@
             5
           ],
           [
+            "clips",
+            5
+          ],
+          [
             "viral",
-            4
-          ],
-          [
-            "andrew",
-            4
-          ],
-          [
-            "huberman",
-            4
-          ],
-          [
-            "podcasting",
             4
           ],
           [
@@ -576,19 +556,15 @@
             3
           ],
           [
+            "podcast",
+            3
+          ],
+          [
             "alakhsir",
             3
           ],
           [
-            "about",
-            3
-          ],
-          [
-            "make",
-            3
-          ],
-          [
-            "libsyn",
+            "trending",
             3
           ],
           [
@@ -597,10 +573,6 @@
           ],
           [
             "will",
-            2
-          ],
-          [
-            "have",
             2
           ],
           [
@@ -632,19 +604,47 @@
             2
           ],
           [
-            "new",
-            2
-          ],
-          [
-            "out",
-            2
-          ],
-          [
             "tyler",
             2
           ],
           [
             "perry",
+            2
+          ],
+          [
+            "bradley",
+            2
+          ],
+          [
+            "martyn",
+            2
+          ],
+          [
+            "andrew",
+            2
+          ],
+          [
+            "huberman",
+            2
+          ],
+          [
+            "can",
+            2
+          ],
+          [
+            "mistake",
+            2
+          ],
+          [
+            "entrepreneur",
+            2
+          ],
+          [
+            "working",
+            2
+          ],
+          [
+            "more",
             2
           ]
         ]
@@ -652,15 +652,7 @@
       "top_hashtags": [
         [
           "#shorts",
-          15
-        ],
-        [
-          "#podcast",
-          9
-        ],
-        [
-          "#trending",
-          8
+          7
         ],
         [
           "#loganpaul",
@@ -671,15 +663,11 @@
           4
         ],
         [
-          "#libsyn",
-          4
-        ],
-        [
           "#alakhsir",
           3
         ],
         [
-          "#clips",
+          "#trending",
           3
         ],
         [
@@ -699,11 +687,7 @@
           2
         ],
         [
-          "#podcasting",
-          2
-        ],
-        [
-          "#podcastmovement",
+          "#podcast",
           2
         ],
         [
@@ -729,9 +713,25 @@
         [
           "#wwe",
           1
+        ],
+        [
+          "#new",
+          1
+        ],
+        [
+          "#stressrelief",
+          1
+        ],
+        [
+          "#rajshamaniclips",
+          1
+        ],
+        [
+          "#mindset",
+          1
         ]
       ],
-      "channels": 12
+      "channels": 9
     },
     "anime": {
       "n": 28,
@@ -1227,58 +1227,50 @@
       "channels": 5
     },
     "movie": {
-      "n": 56,
+      "n": 32,
       "duration": {
-        "p25": 17.0,
-        "median": 29.5,
-        "p75": 43.0
+        "p25": 16.75,
+        "median": 23.5,
+        "p75": 31.0
       },
-      "cuts_per_sec_median": 0.21,
-      "lufs_median": -14.25,
-      "caption_y_median": 0.55,
+      "cuts_per_sec_median": 0.22,
+      "lufs_median": -11.5,
+      "caption_y_median": 0.56,
       "layouts": {
-        "full_crop": 0.62,
-        "blur_fit": 0.32,
-        "split": 0.05
+        "blur_fit": 0.41,
+        "full_crop": 0.5,
+        "split": 0.09
       },
       "music_attributed_share": 0.0,
-      "music_share": 0.43,
+      "music_share": 0.41,
       "music_beat_share": 0.41,
-      "music_ambient_share": 0.02,
-      "music_bass_heavy_share": 0.21,
+      "music_ambient_share": 0.0,
+      "music_bass_heavy_share": 0.19,
       "music_bpm": {
-        "p25": 103.5,
+        "p25": 108.0,
         "median": 112.0,
-        "p75": 148.0
+        "p75": 152.0
       },
       "music_credited_share": 0.0,
       "top_music": [],
       "title": {
-        "avg_len": 52.9,
-        "emoji_share": 0.5,
-        "caps_word_share": 0.02,
-        "part_n_share": 0.04,
-        "question_share": 0.02,
+        "avg_len": 51.7,
+        "emoji_share": 0.62,
+        "caps_word_share": 0.01,
+        "part_n_share": 0.0,
+        "question_share": 0.03,
         "top_words": [
-          [
-            "spongebob",
-            17
-          ],
           [
             "ranking",
             9
           ],
           [
-            "moments",
+            "spongebob",
             9
           ],
           [
-            "ramayana",
-            6
-          ],
-          [
-            "fortnite",
-            5
+            "moments",
+            9
           ],
           [
             "shorts",
@@ -1289,27 +1281,7 @@
             4
           ],
           [
-            "about",
-            4
-          ],
-          [
-            "yash",
-            4
-          ],
-          [
-            "film",
-            4
-          ],
-          [
-            "out",
-            3
-          ],
-          [
             "hulk",
-            3
-          ],
-          [
-            "most",
             3
           ],
           [
@@ -1341,44 +1313,72 @@
             3
           ],
           [
-            "talks",
-            3
-          ],
-          [
-            "first",
-            2
-          ],
-          [
-            "look",
-            2
-          ],
-          [
-            "season",
-            2
-          ],
-          [
-            "trailer",
-            2
-          ],
-          [
-            "gary",
-            2
-          ],
-          [
-            "sings",
-            2
-          ],
-          [
-            "cat",
-            2
-          ],
-          [
             "different",
+            2
+          ],
+          [
+            "most",
             2
           ],
           [
             "sus",
             2
+          ],
+          [
+            "out",
+            2
+          ],
+          [
+            "context",
+            2
+          ],
+          [
+            "billcipher",
+            2
+          ],
+          [
+            "zoro",
+            2
+          ],
+          [
+            "gumball",
+            2
+          ],
+          [
+            "itachi",
+            2
+          ],
+          [
+            "burger",
+            2
+          ],
+          [
+            "broly",
+            2
+          ],
+          [
+            "cartoon",
+            2
+          ],
+          [
+            "actually",
+            2
+          ],
+          [
+            "film",
+            2
+          ],
+          [
+            "doom",
+            1
+          ],
+          [
+            "let's",
+            1
+          ],
+          [
+            "get",
+            1
           ]
         ]
       },
@@ -1389,7 +1389,7 @@
         ],
         [
           "#spongebob",
-          19
+          11
         ],
         [
           "#movies",
@@ -1398,46 +1398,6 @@
         [
           "#animation",
           6
-        ],
-        [
-          "#nickelodeonuk",
-          5
-        ],
-        [
-          "#ramayana",
-          5
-        ],
-        [
-          "#ad",
-          5
-        ],
-        [
-          "#fortnite",
-          5
-        ],
-        [
-          "#fortniteshorts",
-          5
-        ],
-        [
-          "#fortniteclips",
-          5
-        ],
-        [
-          "#fortnitememes",
-          5
-        ],
-        [
-          "#fortnitexspongebob",
-          5
-        ],
-        [
-          "#gaming",
-          5
-        ],
-        [
-          "#epicgames",
-          5
         ],
         [
           "#shortvideo",
@@ -1462,9 +1422,49 @@
         [
           "#stickman",
           3
+        ],
+        [
+          "#naruto",
+          3
+        ],
+        [
+          "#behindthescenes",
+          3
+        ],
+        [
+          "#trailers",
+          2
+        ],
+        [
+          "#shortsfeed",
+          2
+        ],
+        [
+          "#moviegasm",
+          2
+        ],
+        [
+          "#superman",
+          2
+        ],
+        [
+          "#henrycavill",
+          2
+        ],
+        [
+          "#blackadam",
+          2
+        ],
+        [
+          "#susmoments",
+          2
+        ],
+        [
+          "#funnyshorts",
+          2
         ]
       ],
-      "channels": 12
+      "channels": 7
     }
   }
 }

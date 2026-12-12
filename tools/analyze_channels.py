@@ -115,7 +115,7 @@ OFFICIAL = re.compile(
     r"prime video|amazon|hulu|peacock|apple tv|fox|nbc|cbs|abc|bbc|itv|cnn|espn|tnt|dazn|"
     r"nba|nfl|mlb|nhl|ufc|wwe|fifa|uefa|premier league|laliga|bundesliga|serie a|"
     r"movieclips|rotten tomatoes|imdb|ign|crunchyroll|funimation|toho|comedy central|tbs|t-series|yrf|"
-    r"good morning america|america's got talent)\b"
+    r"good morning america|america's got talent|nickelodeon|nick jr|cartoon network|pbs)\b"
     r"|\b(vevo|official|records|music|entertainment|films|pictures|studios|cinemas?|network|news)\b"
     r"|\s-\s*topic$", re.I)
 # Studio-owned channels whose names look like clip channels.
@@ -124,7 +124,7 @@ KNOWN_OFFICIAL = {"movieclips", "movieclips trailers", "movieclips classic trail
 # Creators named in the search queries: their own channels are the source, not clippers.
 CREATORS = re.compile(r"\b(kai cenat|ishowspeed|speed|xqc|adin ross|jynxzi|caseoh)\b", re.I)
 CLIPPER = re.compile(r"clip|moment|highlight|daily|best of|fan|edit|archive|vault|unofficial|"
-                     r"shorts|compilation|reacts?|\btv\b", re.I)
+                     r"shorts|compilation|reacts?", re.I)
 SONG_CREDIT = re.compile(r"(?im)^[^\S\n]*(?:[🎵🎶♪♫]+\s*(?:(?:music|song|sound|track|audio|bgm)\s*[:\-–]?\s*)?|"
                          r"(?:music|song|sound|track|audio|bgm|beat)\s*(?:used|by|credit)?\s*[:\-–]\s*)(.{3,80})$")
 STOP = set("the a an and or of to in on for is it i you he she they we this that my your his her with "
@@ -153,12 +153,25 @@ def is_official(name: str) -> bool:
     return bool(OFFICIAL.search(name) or CREATORS.search(name))
 
 
+EXCLUDE_FILE = ROOT / "research" / "exclude.txt"
+
+
+def excluded_names() -> set[str]:
+    """Channels a person has checked by hand and marked as not clippers (research/exclude.txt)."""
+    if not EXCLUDE_FILE.exists():
+        return set()
+    return {ln.split("#", 1)[0].strip().lower() for ln in EXCLUDE_FILE.read_text(encoding="utf-8").splitlines()
+            if ln.split("#", 1)[0].strip()}
+
+
 def check_channel(name: str, titles: list[str], niche: str | None = None) -> tuple[bool, str, str]:
     """Is this a clipping channel? Judged from its name and its top Shorts' titles.
     Returns (ok, niche, reason)."""
     titles = [t for t in titles if t]
     if not titles:
         return False, niche or "", "no shorts"
+    if name.strip().lower() in excluded_names():
+        return False, niche or "", "listed in research/exclude.txt"
     if is_official(name):
         return False, niche or "", "official / creator-owned"
     junk = sum(bool(JUNK.search(t)) for t in titles) / len(titles)

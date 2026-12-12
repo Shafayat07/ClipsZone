@@ -55,6 +55,9 @@ class Style:
     jump_cuts: bool = False        # remove silent pauses (> 0.6 s) inside the clip
     emoji: bool = False            # auto emoji next to key words in captions
     censor: bool = False           # mask swear words in captions + bleep the audio
+    title_emoji: float = 0.4       # share of clips whose upload title ends with an emoji
+    title_max: int = 60            # upload title length cap (characters)
+    tags: tuple = ("#viral",)      # niche hashtags added after the clip's own
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -69,6 +72,7 @@ def _add(s: Style) -> None:
 
 _add(Style(
     key="streamer",
+    tags=("#clips", "#twitch", "#viral"),
     name="Streamer Clip",
     description="Twitch/Kick/YT-stream clips: facecam-over-gameplay split screen, "
                 "bold yellow-highlight captions, whoosh + boom, punch-in on the peak.",
@@ -82,6 +86,7 @@ _add(Style(
 
 _add(Style(
     key="podcast",
+    tags=("#podcast", "#viral"),
     name="Podcast / Talking Head (Hormozi style)",
     description="Face-tracked crop (two people get stacked top/bottom), 1-2 huge words with "
                 "green highlight, colour emoji, jump cuts remove pauses. The classic podcast look.",
@@ -95,6 +100,7 @@ _add(Style(
 
 _add(Style(
     key="movie",
+    tags=("#movies", "#viral"),
     name="Movie / Series Scene",
     description="Letterboxed scene on a blurred background, condensed title "
                 "(\"Part 1\" style) for the whole clip, clean bottom subtitles, "
@@ -112,6 +118,7 @@ _add(Style(
 
 _add(Style(
     key="meme",
+    tags=("#funny", "#viral"),
     name="Funny / Meme",
     description="Cartoon font (Komika-style), colourful word highlights, "
                 "boom on the punchline, punch-in zooms, goofy music bed.",
@@ -126,6 +133,7 @@ _add(Style(
 
 _add(Style(
     key="edit",
+    tags=("#edit", "#fyp"),
     name="Hype Edit (phonk)",
     description="Crop that follows the action, condensed captions, phonk bed, progress bar, "
                 "punch-ins - for clutch plays, sports and action scenes.",
@@ -151,8 +159,10 @@ def get_style(key: str, overrides: dict | None = None) -> Style:
 
 
 # Which measured niche (tools/analyze_channels.py) tunes which preset.
+# Which measured niche tunes which preset. Anime edits are the closest match to the
+# fast, phonk-driven "edit" preset (0.6 cuts/s, half of them bass-heavy).
 PROFILE_NICHE = {"streamer": "streamer", "meme": "streamer", "podcast": "podcast",
-                 "movie": "movie", "edit": "sports"}
+                 "movie": "movie", "edit": "anime"}
 
 
 MIN_SHORTS, MIN_CHANNELS = 20, 5
@@ -184,6 +194,11 @@ def apply_research_profile(path=None) -> list[str]:
             cy = prof.get("caption_y_median")
             if cy and 0.3 < cy < 0.85:
                 s.caption.y = float(cy)
+            t = prof.get("title") or {}
+            if t.get("emoji_share") is not None:
+                s.title_emoji = float(t["emoji_share"])
+            if t.get("avg_len"):
+                s.title_max = int(max(40, min(80, round(t["avg_len"] * 1.25))))
             # Music: drop the bed where most top clips run without one, add phonk where they use it.
             share, bass = prof.get("music_share"), prof.get("music_bass_heavy_share")
             if key == "meme":          # meme borrows the streamer numbers; keep its own music

@@ -256,7 +256,7 @@ def _run(job: dict, rep: Reporter) -> None:
     used_hooks: set[str] = set()
     for c in cands:
         judge.write_text(c, words, info, job["video"].get("title", ""), job["video"].get("url", ""),
-                         used_hooks)
+                         used_hooks, style)
 
     # 8. Render ----------------------------------------------------------------
     job["clips"] = []

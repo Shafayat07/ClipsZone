@@ -1,0 +1,16 @@
+# Channels checked by hand that are not clipping channels: they post their own content.
+# One channel name per line. The analyzer skips them, and `--rebuild` drops them.
+Rotten Tomatoes TV   # studio trailers and promos
+Nickelodeon UK       # the network's own shows
+Libsyn               # podcast hosting company ads
+Review Nation        # own interviews
+Ilias Asteriou       # own travel videos
+Bunny Gamer BD       # own kids' animation
+Ned HELP             # Roblox tutorials
+Simbonita            # 3D animation tutorials
+BlueSquadron         # own gaming videos
+The Science and Cocktails Foundation   # own talks
+Hippytori            # own Fortnite gameplay
+Neo Clips            # about the clipping business, not clips
+Moving Frame         # own film shoot
+Phile♥️              # personal vlog
