@@ -22,6 +22,8 @@ from .reframe import face_hint, plan as reframe_plan, probe, video_span
 from .render import render_clip, thumbnail
 from .scoring import Candidate, fuse, hook_first, pick_clips
 from . import beatedit
+from . import story as story_lib
+from . import textkit as tk
 from . import voiceover as vo_lib
 from .signals.music import beat_times
 from .signals import audio as audio_sig
@@ -101,7 +103,7 @@ class Reporter:
 
 
 def style_overrides(opts: dict) -> dict:
-    o = {k: opts.get(k) for k in ("jump_cuts", "emoji", "censor", "hook_first")
+    o = {k: opts.get(k) for k in ("jump_cuts", "emoji", "censor", "hook_first", "story")
          if opts.get(k) is not None}
     if opts.get("music") is not None:
         o["music_mood"] = opts["music"]
@@ -182,7 +184,7 @@ def _run(job: dict, rep: Reporter) -> None:
             rep("Downloading live chat replay", 0.22)
             chat_path = next(iter(d.glob("chat*.live_chat.json")), None) or youtube.download_live_chat(url, d)
             if chat_path:
-                chat_msgs = chat_sig.parse_live_chat(chat_path)
+                chat_msgs = chat_sig.parse_live_chat(chat_path, authors=True)
                 rep(f"Chat replay: {len(chat_msgs)} messages")
         cap = next(iter(sorted(d.glob("captions*.json3"))), None) or \
             youtube.download_auto_captions(url, d, lang=(language or "en"))
@@ -327,14 +329,30 @@ def _run(job: dict, rep: Reporter) -> None:
     job["judge"] = used_judge
     cands = cands[:n_clips]
     for c in cands:
-        if not style.beat_edit:
+        if not style.beat_edit and not style.story:
             enforce_cap(c, style.hard_cap)
+
+    # 7a. Story edits: build each Short from the moments around its peak (set-up, the
+    #     moment, the aftermath). Moments already used by an earlier story are not reused.
+    if style.story and words:
+        taken: list = []
+        for c in cands:
+            sp = story_lib.plan(c.peak, c.start, c.end, words, curve, chat_msgs, duration,
+                                min_len, max_len, taken)
+            if sp:
+                c.story = sp
+                c.start, c.end = sp["core"]
+                taken += sp["segments"]
+        n_story = sum(1 for c in cands if c.story)
+        rep(f"Story edits: {n_story}/{len(cands)} clips built from several moments"
+            + ("" if n_story == len(cands) else " (the rest: not enough speech around the moment)"))
 
     # 7b. Accurate captions for the clips that will be rendered: the main Whisper model on
     #     just those windows (cached), replacing caption / screening-model words there.
     if whisper_ok and (style.captions or style.censor) and not style.mute_source:
-        for i, c in enumerate(cands):
-            a, b = max(0, c.start - 3), min(duration, c.end + 3)
+        wins = [(i, max(0, a - 1), min(duration, b + 1)) for i, c in enumerate(cands)
+                for a, b in (c.story["segments"] if c.story else [(c.start - 2, c.end + 2)])]
+        for i, a, b in wins:
             if any(x <= a and b <= y for x, y in hq):
                 continue
             try:
@@ -355,7 +373,8 @@ def _run(job: dict, rep: Reporter) -> None:
 
     # Checkpoint: a failed render (or a crash) resumes from here, without re-analysing.
     pad = SECTION_PAD + 3
-    keep_words = [w for w in words if any(c.start - pad <= w["s"] <= c.end + pad for c in cands)]
+    keep_words = [w for w in words if any(a - pad <= w["s"] <= b + pad for c in cands
+                                          for a, b in [span_of(c)])]
     tmp = plan_p.with_suffix(".tmp")
     tmp.write_text(json.dumps({"options": opts, "style_key": style_key, "duration": duration,
                                "cands": [c.to_dict() for c in cands], "words": keep_words},
@@ -404,7 +423,8 @@ def _render_all(job: dict, rep: "Reporter", d: pathlib.Path, src: dict, video, d
         if video is not None:
             clip_src, offset = video, 0.0
         else:
-            a, b = max(0.0, c.start - SECTION_PAD), min(duration, c.end + SECTION_PAD)
+            lo, hi = span_of(c)
+            a, b = max(0.0, lo - SECTION_PAD), min(duration, hi + SECTION_PAD)
             sec = d / f"section_{i + 1:02d}.mp4"
             prev = sec if sec.exists() else d / f"section_{i + 1:02d}.short.mp4"
             if prev.exists() and prev.stat().st_size > 0 and job.get("resumes"):
@@ -426,10 +446,19 @@ def _render_all(job: dict, rep: "Reporter", d: pathlib.Path, src: dict, video, d
                     save_job(job)
                     clip_src, a = video, 0.0
             offset = a
-        win = [w for w in words if c.start - SECTION_PAD <= w["s"] <= c.end + SECTION_PAD]
+        lo, hi = span_of(c)
+        win = [w for w in words if lo - SECTION_PAD <= w["s"] <= hi + SECTION_PAD]
         clip = render_candidate(job, clip_src, offset, c, win, curve, silence, i, style)
         job["clips"].append(clip)
         save_job(job)
+
+
+def span_of(c: Candidate) -> tuple[float, float]:
+    """Source range a clip needs: its story's whole span, or the clip itself."""
+    st = getattr(c, "story", None)
+    if st and st.get("segments"):
+        return st["segments"][0][0], st["segments"][-1][1]
+    return c.start, c.end
 
 
 def resume_job(job: dict) -> dict:
@@ -557,6 +586,10 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                      words: list[dict], curve: np.ndarray, silence: np.ndarray | None,
                      index: int, style) -> dict:
     d = job_dir(job["id"])
+    if c.story and style.story:
+        clip = render_story(job, src, offset, c, words, curve, index, style)
+        if clip:
+            return clip
     fit_to_video(c, src, offset)
     if style.beat_edit:
         return render_beat_edit(job, src, offset, c, index, style)
@@ -640,6 +673,98 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                  "music": track.to_dict() if track else None,
                  "voiceover": vo_info,
                  "transcript": " ".join(w["w"] for w in rel)[:1200],
+                 "media": src.name, "offset": offset})
+    return clip
+
+
+def render_story(job: dict, src: pathlib.Path, offset: float, c: Candidate,
+                 words: list[dict], curve: np.ndarray, index: int, style) -> dict | None:
+    """Story edit: the story's moments back to back (source order), a glitch / whip /
+    light-leak transition on each cut, glow captions, the chat-replay card with its
+    label, punch-in + boom on the peak. None if the video doesn't cover the story."""
+    d = job_dir(job["id"])
+    stem = f"clip_{index + 1:02d}"
+    vs, ve = video_span(src)
+    m_lo, m_hi = vs + offset, ve + offset - 0.05
+    segs = [(max(a, m_lo), min(b, m_hi)) for a, b in c.story["segments"]]
+    segs = [(a, b) for a, b in segs if b - a > 0.4]
+    if len(segs) < 2:
+        return None
+    s0, s1 = segs[0][0], segs[-1][1]
+    ls, span = s0 - offset, s1 - s0
+    keep = [(a - s0, b - s0) for a, b in segs]
+    out_dur = sum(b - a for a, b in keep)
+    cuts, acc = [], 0.0
+    for a, b in keep[:-1]:
+        acc += b - a
+        cuts.append(round(acc, 3))
+    rel = [{"w": w["w"], "s": w["s"] - s0, "e": w["e"] - s0}
+           for w in words if any(a <= w["s"] < b - 0.05 for a, b in segs)]
+    mapped = []
+    for w in rel:
+        s_, e_ = map_time(w["s"], keep), map_time(w["e"], keep)
+        if s_ is not None:
+            mapped.append({"w": w["w"], "s": s_, "e": e_ if e_ is not None and e_ > s_ else s_ + 0.25})
+    mapped.sort(key=lambda w: w["s"])
+
+    rplan = reframe_plan(src, ls, span, style.layout, None,
+                         facecam_rect=tuple(style.facecam_rect) or None,
+                         facecam_required=style.facecam_required)
+    if rplan.note.startswith("FACECAM NOT FOUND"):
+        warns = job.setdefault("warnings", [])
+        if rplan.note not in warns:
+            warns.append(rplan.note)
+
+    boom = map_time(c.peak - s0, keep)
+    if boom is None or boom < 0.8 or boom > out_dur - 0.8:
+        core_a = map_time(max(c.start, s0) - s0, keep)
+        boom = min(out_dur - 1.0, (core_a or out_dur / 2) + 2.0)
+    punches = [boom]
+    jumps = [segs[k + 1][0] - segs[k][1] for k in range(len(segs) - 1)]
+    trans = story_lib.transitions(cuts, seed=index, jumps=jumps) if style.transitions else []
+    trans = [(t, k) for t, k in trans if abs(t - boom) > 0.4]
+
+    chat, labels = None, []
+    card = c.story.get("chat")
+    if card:
+        at = map_time(card["cause"] - s0, keep)
+        if at is None:          # the reaction's cause was cut: show the card at the next moment
+            at = next((map_time(a - s0, keep) for a, b in segs if a >= card["cause"]), None)
+        if at is not None:
+            at = min(max(0.5, at), max(0.5, out_dur - story_lib.CHAT_CARD - 0.3))
+            chat = {"start": at, "end": at + story_lib.CHAT_CARD,
+                    "msgs": [tuple(m) for m in card["msgs"]]}
+            if card.get("label"):
+                labels.append({"text": card["label"], "start": at + 0.25,
+                               "end": at + story_lib.CHAT_CARD, "y": 0.62})
+            if style.censor:
+                chat["msgs"] = [(a, " ".join(tk.censor(x) for x in m.split())) for a, m in chat["msgs"]]
+
+    ass_text, overlays = build_ass(style, mapped if style.captions else [], out_dur, c.hook,
+                                   seed=index, labels=labels, chat=chat)
+    ass_path = d / f"{stem}.ass"
+    ass_path.write_text(ass_text, encoding="utf-8")
+    bleeps = bleep_ranges(mapped) if style.censor else []
+    out = d / f"{stem}.mp4"
+    track = music_lib.pick(style.music_mood, music_seed(job), index)
+    render_clip(src, out, ls, ls + span, rplan, style, ass_path, punches, boom,
+                keep=keep, overlays=overlays, bleeps=bleeps,
+                music=track.path if track else None, transitions=trans)
+    thumbnail(out, boom, d / f"{stem}.jpg")
+    (d / f"{stem}.srt").write_text(build_srt(mapped, censor=style.censor), encoding="utf-8")
+    (d / f"{stem}.txt").write_text(upload_text(c, track), encoding="utf-8")
+    (d / f"{stem}.words.json").write_text(
+        json.dumps([w for w in words if s0 - 3 <= w["s"] <= s1 + 3]), encoding="utf-8")
+    clip = c.to_dict()
+    clip.update({"index": index + 1, "file": out.name, "thumb": f"{stem}.jpg",
+                 "srt": f"{stem}.srt", "txt": f"{stem}.txt", "layout": rplan.layout,
+                 "layout_note": rplan.note, "style": style.key, "out_length": round(out_dur, 2),
+                 "jump_cuts": 0, "hook_first": False,
+                 "story_info": {"moments": len(segs), "transitions": [k for _, k in trans],
+                                "chat_card": bool(chat),
+                                "label": labels[0]["text"] if labels else ""},
+                 "music": track.to_dict() if track else None, "voiceover": None,
+                 "transcript": " ".join(w["w"] for w in mapped)[:1200],
                  "media": src.name, "offset": offset})
     return clip
 
@@ -796,7 +921,8 @@ def rerender(job: dict, index: int, changes: dict) -> dict:
                   hook=changes.get("hook", clip.get("hook", "")),
                   caption=clip.get("caption", ""), hashtags=clip.get("hashtags", []),
                   category=clip.get("category", ""), ai_score=clip.get("ai_score"),
-                  vo_lines=changes.get("vo_lines") or (clip.get("voiceover") or {}).get("script"))
+                  vo_lines=changes.get("vo_lines") or (clip.get("voiceover") or {}).get("script"),
+                  story=None if ("start" in changes or "end" in changes) else clip.get("story"))
     if "title" in changes:
         c.caption = c.caption.replace(clip.get("title", ""), c.title, 1)
     overrides = style_overrides({**job["options"], **changes})

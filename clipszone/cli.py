@@ -49,6 +49,9 @@ def main(argv: list[str] | None = None) -> int:
                     help="output frame rate (60 is used only when the source is 60 fps)")
     ap.add_argument("--hook-first", dest="hook_first", action=argparse.BooleanOptionalAction,
                     default=None, help="open on the payoff, rewind to the set-up, loop the end")
+    ap.add_argument("--story", dest="story", action=argparse.BooleanOptionalAction, default=None,
+                    help="build each Short from several moments (set-up, moment, aftermath); "
+                         "on by default for streamer clips")
     ap.add_argument("--music", default=None, help="music mood folder, or 'none'")
     ap.add_argument("--min-len", type=float, default=None)
     ap.add_argument("--max-len", type=float, default=None)
@@ -58,7 +61,7 @@ def main(argv: list[str] | None = None) -> int:
 
     opts = {"style": a.style, "n_clips": a.clips, "judge": a.judge, "language": a.language,
             "jump_cuts": a.jump_cuts, "emoji": a.emoji, "censor": a.censor,
-            "hook_first": a.hook_first, "voiceover": a.voiceover, "vo_voice": a.vo_voice, "fps": a.fps,
+            "hook_first": a.hook_first, "story": a.story, "voiceover": a.voiceover, "vo_voice": a.vo_voice, "fps": a.fps,
             "music": "" if a.music == "none" else a.music, "min_len": a.min_len,
             "max_len": a.max_len, "profile": a.profile}
 

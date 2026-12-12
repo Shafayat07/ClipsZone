@@ -24,6 +24,10 @@ class CaptionStyle:
     y: float = 0.68                # vertical position (0 top .. 1 bottom), centre of text
     pop: bool = True               # scale-in "pop" on each chunk
     highlight_box: bool = False    # coloured box behind active word (TikTok style)
+    # "glow": story-edit look - words build up as they're spoken, 1-2 key words per line in
+    # a neon colour with a soft glow, new words pop in with a red/cyan split. "" = classic.
+    fx: str = ""
+    palette: tuple = ("39FF14", "FFE600", "FF2D55", "FF4FD8", "00E5FF")
 
 
 @dataclass
@@ -82,6 +86,10 @@ class Style:
     facecam_rect: tuple = ()       # manual facecam (x, y, w, h) as 0..1 of the frame
     title_format: str = "pipe"     # pipe: "Hook | Name | Topic"; sentence; streamer
     title_emojis: tuple = ()       # emoji the title may end with (empty = by category)
+    story: bool = False            # build the Short from several moments (see story.py)
+    transitions: bool = False      # glitch / whip / light-leak on story and scene cuts
+    vignette: bool = False         # darken the frame edges
+    fade_out: float = 0.0          # fade video + audio to black over the last N seconds
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -98,15 +106,34 @@ _add(Style(
     key="streamer",
     tags=("#clips", "#twitch", "#viral"),
     name="Streamer Clip",
-    description="Twitch/Kick/YT-stream clips: facecam-over-gameplay split screen, "
-                "bold yellow-highlight captions, whoosh + boom, punch-in on the peak.",
+    description="Twitch/Kick/YT-stream clips: facecam-over-gameplay split screen, a story "
+                "built from the moments around the peak, glowing word-by-word captions with "
+                "neon key words, chat-replay card, glitch/whip cuts, punch-in + boom on the peak.",
     layout="auto",
-    caption=CaptionStyle(font="Montserrat Black", size=112, highlight="FFE600",
-                         words_per_chunk=3, y=0.62),
+    caption=CaptionStyle(font="Montserrat Black", size=96, highlight="FFE600",
+                         words_per_chunk=5, y=0.6, fx="glow"),
     hook=HookStyle(font="Montserrat Black", size=76, duration=3.0),
     music_mood="", sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=True, shake=True,
-    censor=True,
+    censor=True, emoji=True, story=True, transitions=True, vignette=True, fade_out=0.5,
     min_len=18, max_len=50,
+))
+
+_add(Style(
+    key="story",
+    tags=("#clips", "#streamer", "#viral"),
+    name="Story Edit (multi-moment)",
+    description="One Short told as a story from several moments of a long stream or video: "
+                "set-up, the moment, the aftermath. Glowing build-up captions with neon key "
+                "words, editor labels, real chat-replay card, glitch / whip / light-leak "
+                "transitions, vignette, fade out. 30-55 s.",
+    layout="auto",
+    caption=CaptionStyle(font="Montserrat Black", size=100, highlight="FFE600",
+                         words_per_chunk=6, y=0.5, fx="glow"),
+    hook=HookStyle(enabled=False),
+    music_mood="", sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=False, shake=False,
+    grade=0.9, push_in=0.04, censor=True, emoji=True, story=True, transitions=True,
+    vignette=True, fade_out=0.6, fps=60,
+    min_len=30, max_len=55, title_format="streamer",
 ))
 
 _add(Style(

@@ -68,13 +68,15 @@ def _env(t0: float, rise: float, hold: float, fall: float) -> str:
 
 def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
               dur: float, W: int, H: int, pulses: list[float] | None = None,
-              flashes: list[float] | None = None, tail_at: float | None = None) -> str:
+              flashes: list[float] | None = None, tail_at: float | None = None,
+              transitions: list[tuple[float, str]] | None = None) -> str:
     """One cheap per-frame pass for the "edited" look (no extra decode, one scale):
     slow push-in over the clip, eased punch-in zooms on the peaks, a shake + white flash on
     the impact moment, then a colour grade (contrast, saturation, sharpen).
     Beat edits add `pulses` (a small zoom kick on each beat), `flashes` (a quick white
     flash on each cut) and `tail_at` (from there on: the high-contrast black & white
-    "sigma" look).
+    "sigma" look). `transitions` [(t, kind)] mark story cuts: "glitch" (RGB split, noise,
+    white scan bars), "whip" (zoom kick + motion blur) or "leak" (green light-leak flash).
     Returns an ffmpeg filter chain (no labels), or "" when every effect is off."""
     parts = []
     zoom = []
@@ -83,6 +85,8 @@ def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
     if style.zoom_punch:
         zoom += [f"0.12*{_env(t, 0.08, 0.35, 0.2)}" for t in punch_times]
     zoom += [f"0.045*clip(1-(t-{t:.3f})/0.22\\,0\\,1)*gte(t\\,{t:.3f})" for t in (pulses or [])]
+    trans = transitions or []
+    zoom += [f"0.16*clip(1-abs(t-{t:.3f})/0.14\\,0\\,1)" for t, k in trans if k == "whip"]
     shake = style.shake and boom_time is not None
     if shake and not zoom:
         zoom.append("0.04")                       # need a little room to shake inside
@@ -106,6 +110,21 @@ def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
             eq.append(f"brightness='0.45*clip(1-(t-{boom_time:.3f})/0.14\\,0\\,1)"
                       f"*between(t\\,{boom_time:.3f}\\,{boom_time + 0.14:.3f})':eval=frame")
         parts.append("eq=" + ":".join(eq))
+    for t, k in trans:
+        on = f"enable='between(t\\,{t - 0.04:.3f}\\,{t + 0.12:.3f})'"
+        if k == "glitch":
+            parts.append(f"rgbashift=rh=-16:bh=16:rv=4:{on}")
+            parts.append(f"noise=alls=38:allf=t:{on}")
+            for y, h in ((0.21, 10), (0.27, 4), (0.71, 14)):
+                parts.append(f"drawbox=x=0:y={int(H * y)}:w={W}:h={h}:color=white@0.85:t=fill:"
+                             f"enable='between(t\\,{t - 0.02:.3f}\\,{t + 0.08:.3f})'")
+        elif k == "whip":
+            parts.append(f"gblur=sigma=22:sigmaV=1:enable='between(t\\,{t - 0.07:.3f}\\,{t + 0.09:.3f})'")
+        elif k == "leak":
+            env = f"clip(1-abs(t-{t + 0.03:.3f})/0.16\\,0\\,1)"
+            parts.append(f"eq=gamma_g='1+0.9*{env}':gamma_r='1-0.25*{env}':"
+                         f"brightness='0.12*{env}':eval=frame:"
+                         f"enable='between(t\\,{t - 0.14:.3f}\\,{t + 0.2:.3f})'")
     if flashes:
         fl = "+".join(f"clip(1-(t-{t:.3f})/0.08\\,0\\,1)*gte(t\\,{t:.3f})" for t in flashes)
         parts.append(f"eq=brightness='0.28*min(1\\,{fl})':eval=frame")
@@ -113,6 +132,10 @@ def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
         parts.append(f"eq=saturation=0.08:contrast=1.35:brightness=-0.04:enable='gte(t\\,{tail_at:.3f})'")
     if g > 0:
         parts.append(f"unsharp=5:5:{0.6 * g:.2f}")
+    if style.vignette:
+        parts.append("vignette=angle=PI/5")
+    if style.fade_out > 0 and dur > style.fade_out * 2:
+        parts.append(f"fade=t=out:st={dur - style.fade_out:.3f}:d={style.fade_out:.3f}")
     return ",".join(parts)
 
 
@@ -166,7 +189,8 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                 bleeps: list[tuple[float, float]] | None = None,
                 music: pathlib.Path | None | str = "auto",
                 voiceover: list[dict] | None = None, pulses: list[float] | None = None,
-                flashes: list[float] | None = None, tail_at: float | None = None) -> pathlib.Path:
+                flashes: list[float] | None = None, tail_at: float | None = None,
+                transitions: list[tuple[float, str]] | None = None) -> pathlib.Path:
     """start/end are times in `src`. `keep` are clip-relative ranges to keep, in output order:
     (a, b) or (a, b, speed) - speed 0.5 is slow motion, speed 0 freezes frame a for b - a s;
     punch/boom/overlay/bleep times are in OUTPUT time (after jump cuts). `music` is the bed
@@ -181,6 +205,8 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     seg_out = [(b - a) / sp if sp else (b - a) for a, b, sp in segs]
     simple = all(sp == 1.0 for _, _, sp in segs) and all(
         b[0] >= a[1] - 1e-3 for a, b in zip(segs, segs[1:]))
+    if simple and segs and span - sum(seg_out) > 20:
+        simple = False      # far-apart story moments: seek to each instead of decoding the gaps
     dur = sum(seg_out) if len(segs) > 1 or (segs and not simple) else span
     sfx = ensure_sfx()
     has_audio = _has_audio(src)
@@ -240,7 +266,7 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     fc.append(_video_chain(plan, W, H, vsrc))
     cur = "base"
 
-    fx = motion_fx(style, punch_times, boom_time, dur, W, H, pulses, flashes, tail_at)
+    fx = motion_fx(style, punch_times, boom_time, dur, W, H, pulses, flashes, tail_at, transitions)
     if fx:
         fc.append(f"[{cur}]{fx}[fx]")
         cur = "fx"
@@ -324,8 +350,10 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                 padded.append(f"[mp{i}]")
             fc.append(f"{''.join(padded)}amix=inputs={len(mix)}:normalize=0:duration=longest,"
                       f"atrim=0:{dur:.3f}[amix]")
+        fade = (f",afade=t=out:st={dur - style.fade_out:.3f}:d={style.fade_out:.3f}"
+                if style.fade_out > 0 and dur > style.fade_out * 2 else "")
         fc.append("[amix]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,"
-                  "aformat=channel_layouts=stereo[aout]")
+                  f"aformat=channel_layouts=stereo{fade}[aout]")
 
     cmd = ["ffmpeg", "-nostdin", "-y", "-v", "error", *inputs,
            "-filter_complex", ";".join(fc), "-map", "[vout]"]

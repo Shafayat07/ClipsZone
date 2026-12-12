@@ -37,7 +37,8 @@ is available, but only if you choose it.
 | Preset | Look |
 |---|---|
 | **Auto** | reads the video (live chat, faces, talking, scene cuts, title) and picks one of the presets below |
-| **Streamer Clip** | auto-detected facecam on top, gameplay below; yellow-highlight caps captions; whoosh + boom; punch-in, shake and flash on the peak; swears bleeped by default |
+| **Streamer Clip** | auto-detected facecam on top, gameplay below; a **story edit** (below) when there is enough speech around the moment; glowing build-up captions with neon key words; whoosh + boom; punch-in, shake and flash on the peak; swears bleeped by default |
+| **Story Edit** | one Short told from several moments of the stream (set-up → the moment → aftermath), 30–55 s: glowing word-by-word captions with 1–2 neon key words per line, red/cyan pop on new words, the stream's real **chat replay** as a card with a label of what chat spammed (`*CHAT : BUY FOR RUDI*`), glitch / whip / green light-leak transitions where the story jumps ahead, vignette, fade to black |
 | **Podcast (Hormozi)** | face-tracked crop, or both people stacked for a two-person shot; 1–2 huge words with a green highlight; colour emoji; **jump cuts** remove the pauses |
 | **Movie / Series** | scene over a blurred background; "Part 1"-style condensed title; clean subtitles; sad/phonk bed; progress bar |
 | **Funny / Meme** | comic font (Komika-style), colour emoji, boom on the punchline, goofy music |
@@ -50,6 +51,15 @@ is available, but only if you choose it.
    mood, **hook first** (open on the payoff, rewind to the set-up, end where it started so
    the Short loops), an **original voiceover** (free local TTS, below) and **60 fps** for
    gameplay.
+
+   **Story edits** (on by default for streamer clips, `--story` / `--no-story` or the
+   *Story edit* menu to change it) don't post one continuous cut. ClipsZone takes the peak,
+   then picks the sentences around it (up to 4 minutes before, 2 after) that mention the
+   same people and things or that chat and the audio reacted to, keeps them in story order
+   (at most 7 moments; moments under 2.5 s apart play through), and adds a transition only
+   where the story skips ahead. Colours and transitions rotate between clips, so a batch
+   doesn't look copy-pasted. If there isn't enough speech around a moment, that clip is
+   rendered the normal way.
 
 5. **Review and tweak** in the browser: watch each clip with its score and why it was
    picked, edit the hook or title, switch style, re-render, and download the video, the
@@ -270,6 +280,7 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 | `clipszone/profiles.py`, `profiles/` | per-channel profiles |
 | `clipszone/facecam.py` | find and save a streamer's facecam box |
 | `clipszone/beatedit.py` | skslayed beat-synced edits |
+| `clipszone/story.py` | story edits: picks the moments, chat card + label, transitions |
 | `clipszone/voiceover.py` | optional local TTS voiceover |
 | `clipszone/music.py` | music library: deterministic picks + licence credits |
 | `clipszone/pipeline.py` | job orchestration, re-render |
@@ -282,10 +293,10 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 python -m pytest
 ```
 
-The 76 tests (one is skipped unless the Kokoro voice model is installed) cover signal
+The 89 tests (one is skipped unless the Kokoro voice model is installed) cover signal
 parsing, clip selection, captions, emoji, censoring, jump cuts, chunked audio analysis,
 auto style, the built-in and Ollama judges, profiles and titles, music tracking, facecam
-detection, the edit effects, hook-first, voiceover, beat edits, retries, the transcript
+detection, the edit effects, hook-first, voiceover, beat edits, story edits, retries, the transcript
 cache, resuming, the command line, and full end-to-end renders.
 
 ## Use it responsibly

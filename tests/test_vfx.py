@@ -12,6 +12,7 @@ def test_effects_follow_the_style():
     st.flash = st.shake = st.zoom_punch = False
     st.push_in = 0
     st.grade = 0
+    st.vignette, st.fade_out = False, 0
     assert render.motion_fx(st, [4.0], 4.0, 10, 1080, 1920) == ""
     pod = styles.get_style("podcast")
     fx = render.motion_fx(pod, [5.0], None, 20, 1080, 1920)

@@ -32,6 +32,7 @@ class Candidate:
     ai_score: float | None = None
     teaser: list | None = None      # hook-first: [start, end] of the cold open (source time)
     vo_lines: dict | None = None    # voiceover script {"hook", "context", "payoff"} (None = write one)
+    story: dict | None = None       # story edit plan (see story.py); start/end = its core
 
     @property
     def length(self) -> float:
