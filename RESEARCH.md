@@ -12,9 +12,21 @@ This is the playbook ClipsZone is built on. It has two layers:
    writes `research/report.md` and `research/style_profile.json`, and ClipsZone then
    tunes its presets from those numbers automatically.
 
-> The build environment for this project has no access to youtube.com, so the measured
-> study hasn't been run yet. Run `python tools/analyze_channels.py` on your own machine.
-> It takes about 1–2 hours for 100 channels × 5 Shorts.
+> **First measured run (December 2026).** The first 100-channel run's search mostly found
+> channels that aren't clippers (musicians, kids' shows, studios), because YouTube's
+> results drift off topic after the first page. After filtering, 19 real clipping channels
+> (79 Shorts) were left; see `research/report.md`. That's enough for a first look, not for
+> firm numbers, so rerun with the improved search for a bigger sample. What it showed:
+>
+> - **Length:** median 35–39 s; the middle half of clips run about 23–59 s.
+> - **Layout:** full-screen crop is most common (57%); split screen 20% (26% for streamer
+>   clips); blurred letterbox 23%.
+> - **Captions:** around the middle of the screen (0.47–0.53 of the height), not the bottom.
+> - **Editing pace:** slow, one cut every 6–10 s. Clippers keep a moment running rather
+>   than chopping it up.
+> - **Music:** rare under streamer clips (15%) and podcast clips (7%). Common under movie
+>   and edit Shorts (73% for movie), often bass-heavy, around 110–130 BPM.
+> - **Titles:** about 58 characters; emoji in about a quarter; "Part N" is rare (3%).
 
 ---
 

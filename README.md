@@ -173,7 +173,11 @@ and `research/style_profile.json`. **ClipsZone reads `style_profile.json` at sta
 tunes each preset's clip length, caption position and music to match what the top channels do.
 
 Official channels (Netflix, NBA, Movieclips, the streamers' own channels and so on) are
-skipped because they aren't clippers; add `--include-official` to keep them. Use
+skipped because they aren't clippers; add `--include-official` to keep them. Each channel's
+top Shorts titles are also checked, and channels that post their own music, kids' videos or
+promos are skipped. `--rebuild` re-checks an earlier run's `channels.json` without
+downloading anything. A niche only retunes the presets once it has at least 20 Shorts from
+5 different channels. Use
 `--seed channels.txt` to analyse your own list of channels instead.
 
 ## How it works

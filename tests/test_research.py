@@ -79,3 +79,36 @@ def test_report_music(tmp_path):
     assert "Background music (detected from audio): in 50%" in rep and "Montagem Rugada" in rep
     json.loads((tmp_path / "style_profile.json").read_text(encoding="utf-8"))
     assert ac.music_label(shorts[0]) == "bass-heavy 140bpm" and ac.music_label(shorts[1]) == "ambient/score"
+
+
+def test_clipper_check():
+    ok = [("xQc Clips", ["xQc hits a crazy shot", "xQc gets got"]),
+          ("Viral Central TV", ["IShowspeed Punches RizzBot", "Kai Cenat Blaze fail Minecraft #shorts"]),
+          ("Chaz NBA", ["LeBron is hilarious 😂", "Kuminga says he'll slap fan", "Rudy Gobert handles"])]
+    bad = [("Vanilla Ice", ["Vanilla Ice Was a Jet Ski Racer?!", "Vanilla Ice LIVE at Winterfest"]),
+           ("Lalafun - Nursery Rhymes", ["Baby with Five Little Ducks | Nursery Rhymes", "Kids song"]),
+           ("Skrillex", ["Our track TAKA is live", "BADDERS out now", "Gracias EDC", "Pepper"]),
+           ("T-Series", ["Aake Mil | Latest Punjabi Song"]), ("Some Channel", [])]
+    for name, titles in ok:
+        assert ac.check_channel(name, titles, "streamer")[0], name
+    for name, titles in bad:
+        assert not ac.check_channel(name, titles, "streamer")[0], name
+    assert ac.check_channel("Chaz NBA", ok[2][1], "streamer")[1] == "sports"    # niche from titles
+
+
+def test_rebuild_and_profile_gate(tmp_path):
+    def ch(name, titles, niche="streamer"):
+        return {"name": name, "url": "u", "niche": niche,
+                "shorts": [{"id": t, "title": t, "duration": 40, "hashtags": [], "credited_songs": []} for t in titles]}
+    data = [ch("xQc Clips", ["xQc rages", "xQc chat"]), ch("Vanilla Ice", ["Vanilla Ice live", "Vanilla Ice race"])]
+    (tmp_path / "channels.json").write_text(json.dumps(data), encoding="utf-8")
+    ac.rebuild(tmp_path)
+    kept = json.loads((tmp_path / "channels.json").read_text(encoding="utf-8"))
+    assert [c["name"] for c in kept] == ["xQc Clips"]
+    assert (tmp_path / "channels_all.json").exists()
+    assert "Vanilla Ice" in (tmp_path / "report.md").read_text(encoding="utf-8")
+    # a niche from too few channels must not retune the presets
+    from clipszone import styles
+    prof = json.loads((tmp_path / "style_profile.json").read_text(encoding="utf-8"))
+    assert prof["niches"]["streamer"]["channels"] == 1
+    assert "streamer" not in styles.apply_research_profile(tmp_path / "style_profile.json")

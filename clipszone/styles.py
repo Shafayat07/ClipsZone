@@ -155,6 +155,9 @@ PROFILE_NICHE = {"streamer": "streamer", "meme": "streamer", "podcast": "podcast
                  "movie": "movie", "edit": "sports"}
 
 
+MIN_SHORTS, MIN_CHANNELS = 20, 5
+
+
 def apply_research_profile(path=None) -> list[str]:
     """Tune clip lengths, caption height and music from research/style_profile.json, if present."""
     import json
@@ -172,7 +175,9 @@ def apply_research_profile(path=None) -> list[str]:
     for key, niche in PROFILE_NICHE.items():
         prof = niches.get(niche) or {}
         d = prof.get("duration") or {}
-        if prof.get("n", 0) >= 10 and d.get("p25") and d.get("p75"):
+        # Only trust a niche measured on enough Shorts from enough different channels.
+        if (prof.get("n", 0) >= MIN_SHORTS and prof.get("channels", MIN_CHANNELS) >= MIN_CHANNELS
+                and d.get("p25") and d.get("p75")):
             s = STYLES[key]
             s.min_len = float(max(10, min(d["p25"], 50)))
             s.max_len = float(max(s.min_len + 8, min(d["p75"], 90)))
@@ -181,6 +186,8 @@ def apply_research_profile(path=None) -> list[str]:
                 s.caption.y = float(cy)
             # Music: drop the bed where most top clips run without one, add phonk where they use it.
             share, bass = prof.get("music_share"), prof.get("music_bass_heavy_share")
+            if key == "meme":          # meme borrows the streamer numbers; keep its own music
+                share = bass = None
             if share is not None and share < 0.25:
                 s.music_mood = ""
             elif bass is not None and bass >= 0.3 and not s.music_mood:

@@ -47,13 +47,66 @@ from clipszone.youtube import _ydl  # noqa: E402
 NICHES = {
     "streamer": ["streamer clips", "twitch clips funny", "kick stream clips", "kai cenat clips",
                  "ishowspeed clips", "xqc clips", "adin ross clips", "streamer funny moments shorts",
-                 "jynxzi clips", "caseoh clips"],
+                 "jynxzi clips", "caseoh clips", "duke dennis clips", "fanum clips", "agent 00 clips",
+                 "sketch clips", "n3on clips", "lacy clips", "plaqueboymax clips", "asmongold clips",
+                 "hasan clips", "pokimane clips", "tyler1 clips", "stableronaldo clips", "marlon clips",
+                 "mrbeast clips shorts", "sneako clips"],
     "movie": ["movie clips shorts", "movie scenes part 1", "series clips shorts", "tv show clips",
-              "best movie scenes shorts", "netflix series clips", "sitcom clips shorts"],
-    "podcast": ["podcast clips", "podcast shorts", "interview clips shorts", "motivation podcast clips"],
-    "anime": ["anime clips shorts", "anime edit shorts"],
-    "sports": ["football edit shorts", "nba clips shorts", "boxing clips shorts"],
+              "best movie scenes shorts", "netflix series clips", "sitcom clips shorts",
+              "the office clips shorts", "breaking bad scene shorts", "peaky blinders scene shorts",
+              "family guy clips shorts", "spongebob clips shorts", "friends tv show clips shorts",
+              "marvel movie scene shorts", "the boys scene shorts", "movie recap shorts"],
+    "podcast": ["podcast clips", "podcast shorts", "interview clips shorts", "motivation podcast clips",
+                "joe rogan clips shorts", "flagrant clips", "impaulsive clips", "theo von clips shorts",
+                "diary of a ceo clips", "andrew huberman clips", "full send podcast clips"],
+    "anime": ["anime clips shorts", "anime edit shorts", "anime funny moments shorts",
+              "one piece edit shorts", "jujutsu kaisen edit shorts"],
+    "sports": ["football edit shorts", "nba clips shorts", "boxing clips shorts", "ufc knockout shorts",
+               "soccer skills edit shorts", "nfl clips shorts"],
 }
+# What a result has to be about to count for its niche (title or channel name). Search results
+# past the first page drift into unrelated trending Shorts (music, kids, ads); this keeps them out.
+TOPICS = {
+    "streamer": "stream streamer streamers streaming twitch kick chat irl kai cenat speed ishowspeed xqc adin "
+                "jynxzi caseoh duke dennis fanum agent 00 sketch n3on lacy plaqueboymax asmongold hasan "
+                "pokimane tyler1 stableronaldo marlon mrbeast sneako amp rizz minecraft fortnite gta "
+                "valorant warzone rage react reacts reaction gaming gamer streamer's chat's mod",
+    "movie": "movie movies film films scene scenes series sitcom netflix marvel batman joker spider-man "
+             "spiderman avengers hulk deadpool superman godzilla breaking bad walter jesse the office "
+             "michael scott dwight seinfeld simpsons homer family guy peter griffin spongebob patrick "
+             "peaky shelby thrones stranger things squid game homelander the boys harry potter john wick "
+             "recap ending character episode",
+    "podcast": "podcast podcasts interview rogan lex fridman flagrant impaulsive logan paul huberman "
+               "diary of a ceo theo von full send budden shannon sharpe club shay shay motivation "
+               "motivational mindset ceo entrepreneur billionaire",
+    "anime": "anime manga naruto goku dragon ball one piece luffy zoro demon slayer tanjiro jujutsu gojo "
+             "sukuna titan eren bleach solo leveling chainsaw amv",
+    "sports": "nba nfl football soccer goal goals messi ronaldo lebron curry wemby boxing ufc knockout ko "
+              "dunk dunks fight fighter touchdown highlights player players coach referee fan fans",
+}
+
+
+# Single words are matched whole; join known multi-word names so they match as phrases.
+_PHRASES = ["kai cenat", "duke dennis", "agent 00", "breaking bad", "the office", "michael scott",
+            "family guy", "peter griffin", "stranger things", "squid game", "the boys", "harry potter",
+            "john wick", "diary of a ceo", "theo von", "full send", "logan paul", "club shay shay",
+            "shannon sharpe", "dragon ball", "one piece", "demon slayer", "solo leveling"]
+def _topic_re(words: str) -> re.Pattern:
+    toks = words.split()
+    phrases = [ph for ph in _PHRASES if ph in words]
+    singles = [t for t in toks if not any(t in ph.split() for ph in phrases)
+               or t in {"speed", "lex", "goku", "jesse", "walter", "homer", "patrick"}]
+    alts = sorted(set(phrases + singles), key=len, reverse=True)
+    return re.compile(r"(?<!\w)(?:" + "|".join(re.escape(a) for a in alts) + r")(?!\w)", re.I)
+
+
+TOPIC_RE = {k: _topic_re(v) for k, v in TOPICS.items()}
+ANY_TOPIC = re.compile("|".join(f"(?:{r.pattern})" for r in TOPIC_RE.values()), re.I)
+# Titles that mark a channel's own promo / music / kids content rather than clips of someone else.
+JUNK = re.compile(r"music video|out now|official (?:video|audio|trailer|music)|new single|\balbum\b|"
+                  r"\btour\b|lyric|track video|nursery|rhymes|\bkids?\b|toddler|\bbaby\b|\bdiy\b|"
+                  r"\bcrafts?\b|t-?shirt|\bmerch\b|#ad\b|sponsored|tutorial|product|walkthrough|in cinemas|"
+                  r"in theatres|tonton|coming soon|full episode|#kpop|challenge #|discord", re.I)
 SHORTS_FILTER = "EgIYAQ%3D%3D"
 EMOJI = re.compile("[\U0001F300-\U0001FAFF\u2600-\u27BF]")
 # Channels that post their own content are not clippers: skip them unless --include-official.
@@ -61,15 +114,17 @@ OFFICIAL = re.compile(
     r"^\W*(netflix|hbo|max|disney|pixar|marvel|dc|warner|universal|paramount|sony pictures|lionsgate|a24|"
     r"prime video|amazon|hulu|peacock|apple tv|fox|nbc|cbs|abc|bbc|itv|cnn|espn|tnt|dazn|"
     r"nba|nfl|mlb|nhl|ufc|wwe|fifa|uefa|premier league|laliga|bundesliga|serie a|"
-    r"movieclips|rotten tomatoes|imdb|ign|crunchyroll|funimation|toho)\b"
-    r"|\b(vevo|official)\b|\s-\s*topic$", re.I)
+    r"movieclips|rotten tomatoes|imdb|ign|crunchyroll|funimation|toho|comedy central|tbs|t-series|yrf|"
+    r"good morning america|america's got talent)\b"
+    r"|\b(vevo|official|records|music|entertainment|films|pictures|studios|cinemas?|network|news)\b"
+    r"|\s-\s*topic$", re.I)
 # Studio-owned channels whose names look like clip channels.
 KNOWN_OFFICIAL = {"movieclips", "movieclips trailers", "movieclips classic trailers", "fandango", "fandangomovieclips",
                   "netflix is a joke", "still watching netflix", "house of highlights", "nba on tnt", "espn fc"}
 # Creators named in the search queries: their own channels are the source, not clippers.
 CREATORS = re.compile(r"\b(kai cenat|ishowspeed|speed|xqc|adin ross|jynxzi|caseoh)\b", re.I)
 CLIPPER = re.compile(r"clip|moment|highlight|daily|best of|fan|edit|archive|vault|unofficial|"
-                     r"shorts|compilation|reacts?|tv\b", re.I)
+                     r"shorts|compilation|reacts?|\btv\b", re.I)
 SONG_CREDIT = re.compile(r"(?im)^[^\S\n]*(?:[🎵🎶♪♫]+\s*(?:(?:music|song|sound|track|audio|bgm)\s*[:\-–]?\s*)?|"
                          r"(?:music|song|sound|track|audio|bgm|beat)\s*(?:used|by|credit)?\s*[:\-–]\s*)(.{3,80})$")
 STOP = set("the a an and or of to in on for is it i you he she they we this that my your his her with "
@@ -98,6 +153,35 @@ def is_official(name: str) -> bool:
     return bool(OFFICIAL.search(name) or CREATORS.search(name))
 
 
+def check_channel(name: str, titles: list[str], niche: str | None = None) -> tuple[bool, str, str]:
+    """Is this a clipping channel? Judged from its name and its top Shorts' titles.
+    Returns (ok, niche, reason)."""
+    titles = [t for t in titles if t]
+    if not titles:
+        return False, niche or "", "no shorts"
+    if is_official(name):
+        return False, niche or "", "official / creator-owned"
+    junk = sum(bool(JUNK.search(t)) for t in titles) / len(titles)
+    if junk >= 0.4:
+        return False, niche or "", f"own promo / music / kids content ({junk:.0%} of titles)"
+    if not CLIPPER.search(name):
+        # Artists, brands and shows post Shorts about themselves: their name is in their titles.
+        own = re.sub(r"[^\w ]+", " ", name).strip().lower()
+        own_words = [w for w in own.split() if len(w) > 2 and w not in STOP] or own.split()
+        self_share = (sum(any(w in t.lower() for w in own_words) for t in titles) / len(titles)
+                      if own_words else 0)
+        if self_share >= 0.4:
+            return False, niche or "", f"posts about itself ({self_share:.0%} of titles name the channel)"
+    shares = {k: sum(bool(r.search(f"{t} {name}")) for t in titles) / len(titles) for k, r in TOPIC_RE.items()}
+    best = max(shares, key=shares.get)
+    if niche in shares and shares[niche] >= shares[best] - 0.2:
+        best = niche
+    rel = sum(bool(ANY_TOPIC.search(t)) for t in titles) / len(titles)
+    if rel >= 0.4 or CLIPPER.search(name):
+        return True, best, f"{rel:.0%} of titles on topic"
+    return False, best, f"off topic ({rel:.0%} of titles on topic)"
+
+
 def discover(n_channels: int, per_query: int, include_official: bool = False) -> list[dict]:
     chans: dict[str, dict] = {}
     for niche, queries in NICHES.items():
@@ -105,7 +189,9 @@ def discover(n_channels: int, per_query: int, include_official: bool = False) ->
             print(f"search [{niche}] {q}")
             for e in search(q, per_query):
                 cid = e.get("channel_id") or e.get("uploader_id")
-                if not cid:
+                name = e.get("channel") or e.get("uploader") or ""
+                text = f"{e.get('title') or ''} {name}"
+                if not cid or not (TOPIC_RE[niche].search(text) or CLIPPER.search(name)) or JUNK.search(text):
                     continue
                 c = chans.setdefault(cid, {"id": cid, "name": e.get("channel") or e.get("uploader"),
                                            "url": e.get("channel_url") or f"https://www.youtube.com/channel/{cid}",
@@ -126,8 +212,10 @@ def discover(n_channels: int, per_query: int, include_official: bool = False) ->
     by_niche: dict[str, list] = collections.defaultdict(list)
     for c in ranked:
         by_niche[c["niche"]].append(c)
+    # Return extra candidates: main() checks each channel's Shorts and skips the ones that
+    # turn out not to be clipping channels.
     out, i = [], 0
-    while len(out) < n_channels and any(by_niche.values()):
+    while len(out) < n_channels * 3 and any(by_niche.values()):
         k = list(NICHES)[i % len(NICHES)]
         if by_niche[k]:
             out.append(by_niche[k].pop(0))
@@ -144,7 +232,7 @@ def channel_top_shorts(url: str, n: int) -> list[dict]:
         return []
     entries = [e for e in (info or {}).get("entries") or [] if e and e.get("id")]
     entries.sort(key=lambda e: e.get("view_count") or 0, reverse=True)
-    return entries[:n]
+    return entries[:max(n, 8)]          # extra titles help judge whether it's a clipping channel
 
 
 # ----------------------------------------------------------------- measuring
@@ -320,12 +408,39 @@ def music_lines(s: dict) -> list[str]:
             f"- Song named by YouTube or in the description: {_p(s.get('music_credited_share'))}"]
 
 
-def write_report(channels: list[dict], out: pathlib.Path) -> dict:
+def rebuild(out: pathlib.Path, include_official: bool = False) -> None:
+    channels = json.loads((out / "channels.json").read_text(encoding="utf-8"))
+    raw = out / "channels_all.json"
+    if not raw.exists():                         # keep the untouched first run
+        raw.write_text(json.dumps(channels, indent=2, ensure_ascii=False), encoding="utf-8")
+    channels = json.loads(raw.read_text(encoding="utf-8"))
+    kept, rejected = [], []
+    for c in channels:
+        titles = [s.get("title", "") for s in c.get("shorts", [])]
+        ok, niche, why = check_channel(c.get("name") or "", titles, c.get("niche"))
+        if c.get("niche") == "custom" or include_official:
+            ok = bool(titles)
+        if ok:
+            c["niche"] = niche or c.get("niche")
+            kept.append(c)
+        else:
+            rejected.append({"name": c.get("name"), "url": c.get("url"), "reason": why})
+    write_report(kept, out, rejected)
+    print(f"kept {len(kept)} clipping channels, dropped {len(rejected)}")
+    for r in rejected:
+        print(f"  dropped {r['name']}: {r['reason']}")
+    print(f"\nReport: {out / 'report.md'}")
+
+
+def write_report(channels: list[dict], out: pathlib.Path, rejected: list[dict] | None = None) -> dict:
     all_shorts = [s for c in channels for s in c.get("shorts", [])]
     by_niche: dict[str, list] = collections.defaultdict(list)
     for c in channels:
         by_niche[c["niche"]].extend(c.get("shorts", []))
     profile = {"overall": summarize(all_shorts), "niches": {k: summarize(v) for k, v in by_niche.items()}}
+    profile["overall"]["channels"] = sum(bool(c.get("shorts")) for c in channels)
+    for k, v in profile["niches"].items():
+        v["channels"] = sum(1 for c in channels if c["niche"] == k and c.get("shorts"))
     (out / "style_profile.json").write_text(json.dumps(profile, indent=2, ensure_ascii=False), encoding="utf-8")
     (out / "channels.json").write_text(json.dumps(channels, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
 
@@ -334,7 +449,7 @@ def write_report(channels: list[dict], out: pathlib.Path) -> dict:
     for name, s in [("All niches", profile["overall"])] + [(k, v) for k, v in profile["niches"].items()]:
         if not s:
             continue
-        lines += [f"## {name} ({s['n']} shorts)", "",
+        lines += [f"## {name} ({s.get('channels', '?')} channels, {s['n']} shorts)", "",
                   f"- Length: p25 {s['duration']['p25']}s / median {s['duration']['median']}s / p75 {s['duration']['p75']}s",
                   f"- Editing pace: {s['cuts_per_sec_median']} cuts per second (median)",
                   f"- Loudness: {s['lufs_median']} LUFS (median)",
@@ -350,6 +465,9 @@ def write_report(channels: list[dict], out: pathlib.Path) -> dict:
         lines += [""]
     lines += ["## Channels", ""] + [f"- [{c['name']}]({c['url']}) - {c['niche']}, "
                                     f"{len(c.get('shorts', []))} shorts measured" for c in channels]
+    if rejected:
+        lines += ["", "## Skipped (not clipping channels)", ""] + [
+            f"- [{r['name']}]({r['url']}) - {r['reason']}" for r in rejected]
     (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
     return profile
 
@@ -358,32 +476,53 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--channels", type=int, default=100)
     ap.add_argument("--shorts", type=int, default=5, help="top shorts measured per channel")
-    ap.add_argument("--per-query", type=int, default=60, help="search results per query")
+    ap.add_argument("--per-query", type=int, default=30, help="search results per query")
     ap.add_argument("--seed", type=pathlib.Path, help="file with channel URLs (skips discovery)")
     ap.add_argument("--out", type=pathlib.Path, default=ROOT / "research")
     ap.add_argument("--include-official", action="store_true",
                     help="keep studio/league/brand channels and the streamers' own channels")
+    ap.add_argument("--rebuild", action="store_true",
+                    help="no downloads: re-check channels.json from an earlier run, drop channels that "
+                         "aren't clippers, and rewrite the report")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
 
+    if a.rebuild:
+        rebuild(a.out, a.include_official)
+        return
     if a.seed:
         urls = [u.strip() for u in a.seed.read_text(encoding="utf-8").splitlines() if u.strip() and not u.startswith("#")]
         channels = [{"id": u, "name": u.rsplit("/", 1)[-1], "url": u, "niche": "custom"} for u in urls]
     else:
         channels = discover(a.channels, a.per_query, a.include_official)
-    print(f"\nAnalysing {len(channels)} channels\n")
+    target = len(channels) if a.seed else a.channels
+    print(f"\nAnalysing up to {target} channels ({len(channels)} candidates)\n")
+    done: list[dict] = []
+    rejected: list[dict] = []
     with tempfile.TemporaryDirectory() as td:
         tmp = pathlib.Path(td)
-        for i, c in enumerate(channels, 1):
-            print(f"[{i}/{len(channels)}] {c['name']} ({c['niche']})")
+        for c in channels:
+            if len(done) >= target:
+                break
+            entries = channel_top_shorts(c["url"], a.shorts)
+            if not a.seed and not a.include_official:
+                ok, niche, why = check_channel(c["name"] or "", [e.get("title") or "" for e in entries], c["niche"])
+                if not ok:
+                    print(f"  skip {c['name']}: {why}")
+                    rejected.append({"name": c["name"], "url": c["url"], "reason": why})
+                    continue
+                c["niche"] = niche
+            print(f"[{len(done) + 1}/{target}] {c['name']} ({c['niche']})")
             c["shorts"] = []
-            for e in channel_top_shorts(c["url"], a.shorts):
+            for e in entries[:a.shorts]:
                 m = measure_short(e, tmp)
                 if m:
                     c["shorts"].append(m)
                     print(f"    {m['duration']:.0f}s cuts/s={m['cuts_per_sec']} {m.get('layout')} "
                           f"music={music_label(m)}")
-            write_report(channels[:i], a.out)   # save progress as we go
+            if c["shorts"]:
+                done.append(c)
+                write_report(done, a.out, rejected)   # save progress as we go
     print(f"\nReport: {a.out / 'report.md'}")
 
 
