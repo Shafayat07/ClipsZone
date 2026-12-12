@@ -18,7 +18,7 @@ from . import textkit as tk
 from .signals import transcript as tr
 from .signals.chat import CHAT_DELAY
 
-BEFORE, AFTER = 240.0, 120.0     # how far from the peak the story may reach (seconds)
+BEFORE, AFTER = 150.0, 75.0      # how far from the peak the story may reach (seconds)
 CORE_BEFORE, CORE_AFTER = 9.0, 6.0
 MAX_UNIT = 7.0                   # longest single sentence used outside the core
 CHAT_CARD = 2.2                  # seconds the chat card stays on screen
@@ -99,6 +99,16 @@ def chat_card(chat_msgs: list[tuple], lo: float, hi: float, peak: float) -> dict
     phrase = chat_phrase(window)
     return {"cause": float(best_t - CHAT_DELAY), "msgs": msgs,
             "label": f"CHAT : {phrase}" if phrase else ""}
+
+
+def needs_words(words: list[dict], peak: float, duration: float) -> tuple[float, float] | None:
+    """The story window around `peak` if its transcript is too sparse to plan from (long
+    streams are only transcribed around the candidate moments), else None."""
+    a, b = max(0.0, peak - BEFORE), min(duration, peak + AFTER)
+    ws = sorted((w for w in words if a <= w["s"] <= b), key=lambda w: w["s"])
+    covered = sum((y["s"] - x["s"]) if y["s"] - x["e"] < 3 else (x["e"] - x["s"])
+                  for x, y in zip(ws, ws[1:]))
+    return (a, b) if covered < (b - a) * 0.7 else None   # big stretches never transcribed
 
 
 def plan(peak: float, start: float, end: float, words: list[dict], curve: np.ndarray,

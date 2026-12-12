@@ -293,7 +293,7 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 python -m pytest
 ```
 
-The 89 tests (one is skipped unless the Kokoro voice model is installed) cover signal
+The 90 tests (one is skipped unless the Kokoro voice model is installed) cover signal
 parsing, clip selection, captions, emoji, censoring, jump cuts, chunked audio analysis,
 auto style, the built-in and Ollama judges, profiles and titles, music tracking, facecam
 detection, the edit effects, hook-first, voiceover, beat edits, story edits, retries, the transcript

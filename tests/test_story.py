@@ -113,3 +113,31 @@ def test_story_option_reaches_the_style():
     assert pipeline.style_overrides({"story": False}) == {"story": False}
     assert get_style("streamer").story and get_style("streamer").caption.fx == "glow"
     assert not get_style("podcast").story
+
+
+def test_long_stream_gets_its_story_window_transcribed(tmp_path, monkeypatch):
+    """Streams over 25 min are only transcribed around the candidates; a story needs the
+    minutes around its peak, so those are transcribed before planning."""
+    monkeypatch.setattr(config, "JOBS_DIR", tmp_path / "jobs")
+    monkeypatch.setattr(config, "WHISPER_MODEL", "small")
+    monkeypatch.setattr(pipeline, "WHISPER_FULL_MAX", 60)        # pretend it's a long stream
+    (tmp_path / "jobs").mkdir()
+    src = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=900",
+                    "-f", "lavfi", "-i", "sine=f=300:d=900", "-filter_complex",
+                    "[1:a]volume='0.05+0.9*between(t,620,626)':eval=frame[a]",
+                    "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-crf", "40", str(src)], check=True)
+    every = _words(n=260, t=2.0)
+    asked = []
+
+    def fake_transcribe(path, start=0, end=None, language=None, hint=None, **kw):
+        asked.append((start, end))
+        return [w for w in every if start <= w["s"] < (end or 1e9)]
+    monkeypatch.setattr("clipszone.signals.transcript.transcribe", fake_transcribe)
+    job = pipeline.run_job(pipeline.new_job({"type": "file", "path": str(src), "name": "s"},
+                                            {"style": "story", "n_clips": 1, "judge": "local", "story": True}))
+    assert job["status"] == "done", job.get("error")
+    assert any("Transcribing the story" in e["msg"] for e in job["log"])
+    assert any(b - a > 100 for a, b in asked if b)                 # the whole story window
+    assert job["clips"][0]["story_info"]["moments"] >= 2

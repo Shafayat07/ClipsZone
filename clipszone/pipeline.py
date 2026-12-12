@@ -334,18 +334,39 @@ def _run(job: dict, rep: Reporter) -> None:
 
     # 7a. Story edits: build each Short from the moments around its peak (set-up, the
     #     moment, the aftermath). Moments already used by an earlier story are not reused.
-    if style.story and words:
+    if style.story:
+        # Long streams are only transcribed around the candidate moments: a story needs
+        # the minutes around its peak, so transcribe those first (cheap model, cached).
+        for i, c in enumerate(cands):
+            win = story_lib.needs_words(words, c.peak, duration) if whisper_ok else None
+            if not win:
+                continue
+            try:
+                rep(f"Transcribing the story around clip {i + 1}/{len(cands)} "
+                    f"({(win[1] - win[0]) / 60:.1f} min)", 0.69)
+                fresh = transcribe_cached(tkey, media, win[0], win[1], language,
+                                          info.get("language"), config.WHISPER_SCREEN_MODEL)
+                language = language or tr.last_language
+                words = _splice(words, fresh, win[0], win[1])
+                hq[:] = [(x, y) for x, y in hq if y <= win[0] or x >= win[1]]
+            except Exception as e:  # noqa: BLE001
+                whisper_ok = False
+                rep(f"Whisper unavailable ({type(e).__name__}): story edits need speech", level="warn")
         taken: list = []
-        for c in cands:
+        for i, c in enumerate(cands):
             sp = story_lib.plan(c.peak, c.start, c.end, words, curve, chat_msgs, duration,
-                                min_len, max_len, taken)
+                                min_len, max_len, taken) if words else None
             if sp:
                 c.story = sp
                 c.start, c.end = sp["core"]
                 taken += sp["segments"]
+                rep(f"Clip {i + 1}: story of {len(sp['segments'])} moments, {sp['length']:.0f} s"
+                    + (f", chat card '{sp['chat']['label']}'" if sp.get("chat") else ""))
+            else:
+                rep(f"Clip {i + 1}: not enough speech around this moment for a story edit - "
+                    "made a normal clip instead", level="warn")
         n_story = sum(1 for c in cands if c.story)
-        rep(f"Story edits: {n_story}/{len(cands)} clips built from several moments"
-            + ("" if n_story == len(cands) else " (the rest: not enough speech around the moment)"))
+        rep(f"Story edits: {n_story}/{len(cands)} clips built from several moments")
 
     # 7b. Accurate captions for the clips that will be rendered: the main Whisper model on
     #     just those windows (cached), replacing caption / screening-model words there.
