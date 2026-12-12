@@ -32,7 +32,30 @@ class _Quiet:
     def error(self, msg): pass
 
 
-TRANSIENT = re.compile(r"confirm you.?re not a bot|sign in to confirm|http error 429|too many requests|"
+ANSI = re.compile(r"\x1b\[[0-9;]*m|\[0;\d+m|\[0m")
+
+
+def explain(msg: str) -> str:
+    """Make yt-dlp errors readable: strip colour codes and decode ffmpeg exit codes, which
+    on Windows are ffmpeg error tags (3436169992 = -858797304 = "HTTP 403 Forbidden")."""
+    msg = ANSI.sub("", str(msg))
+
+    def tag(m):
+        code = int(m.group(1))
+        if code > 2 ** 31:
+            code -= 2 ** 32
+        if code >= 0:
+            return m.group(0)
+        raw = (-code).to_bytes(4, "little")
+        name = {b"\xf8400": "HTTP 400 Bad Request", b"\xf8401": "HTTP 401 Unauthorized",
+                b"\xf8403": "HTTP 403 Forbidden", b"\xf8404": "HTTP 404 Not Found",
+                b"\xf84XX": "HTTP 4xx error", b"\xf85XX": "HTTP 5xx error",
+                b"INDA": "invalid data", b"EOF ": "end of file"}.get(raw)
+        return f"{m.group(0)} ({name})" if name else m.group(0)
+    return re.sub(r"ffmpeg exited with code (-?\d+)", tag, msg)
+
+
+TRANSIENT = re.compile(r"confirm you.?re not a bot|http 403 forbidden|http 5xx|sign in to confirm|http error 429|too many requests|"
                        r"http error 403|http error 5\d\d|timed? ?out|connection (?:reset|aborted|refused)|"
                        r"remote end closed|temporarily unavailable|unable to download (?:video|webpage)",
                        re.I)
@@ -43,6 +66,10 @@ LOGIN_ONLY = re.compile(r"confirm your age|age.restricted|inappropriate for some
 COOKIE_HELP = ("Sign in to YouTube in Firefox and run  $env:CLIPSZONE_COOKIES_FROM_BROWSER=\"firefox\"  "
                "(PowerShell) before ClipsZone. Chrome/Edge on Windows lock their cookies, so use "
                "Firefox, or export a cookies.txt and set CLIPSZONE_COOKIES_FILE to its path.")
+
+
+class SectionBlocked(RuntimeError):
+    """YouTube refused every way of downloading just part of the video."""
 
 
 class NeedsLogin(RuntimeError):
@@ -57,7 +84,7 @@ def _retry(what: str, fn: Callable[[], Any]) -> Any:
         try:
             return fn()
         except Exception as e:  # noqa: BLE001
-            msg = str(e)
+            msg = explain(str(e))
             if LOGIN_ONLY.search(msg):
                 kind = ("age-restricted" if re.search(r"age|inappropriate", msg, re.I)
                         else "members-only" if re.search(r"member|join", msg, re.I) else "private")
@@ -71,6 +98,8 @@ def _retry(what: str, fn: Callable[[], Any]) -> Any:
                     raise RuntimeError(
                         f"{what}: YouTube asked to confirm you're not a bot (tried {k + 1}x). "
                         + COOKIE_HELP) from e
+                if msg != str(e):
+                    raise RuntimeError(f"{what}: {msg}") from e
                 raise
             wait = config.YT_RETRY_WAIT * (2 ** k) + random.uniform(0, config.YT_RETRY_WAIT)
             log.warning("%s failed (%s) - retry %d/%d in %.0fs", what,
@@ -159,8 +188,9 @@ def fetch_info(url: str, with_comments: bool = True, max_comments: int = 400) ->
     return _retry("Reading video info", go)
 
 
-def download_video(url: str, out_dir: pathlib.Path, progress: Progress | None = None) -> pathlib.Path:
-    h = config.MAX_SOURCE_HEIGHT
+def download_video(url: str, out_dir: pathlib.Path, progress: Progress | None = None,
+                   max_height: int | None = None) -> pathlib.Path:
+    h = max_height or config.MAX_SOURCE_HEIGHT
 
     def hook(d):
         if progress and d.get("status") == "downloading":
@@ -211,13 +241,24 @@ def download_section(url: str, out: pathlib.Path, start: float, end: float) -> p
     }
     want = end - max(0.0, start)
     best = None
-    for attempt, keyframes in enumerate((True, False)):
+    errors: list[str] = []
+    # 1. exact cut, 2. plain cut, 3. one combined (progressive) format: YouTube sometimes
+    #    answers ffmpeg's range requests on the separate DASH streams with HTTP 403.
+    plans = ((True, None), (False, None), (False, f"b[height<={h}][protocol^=http]/18/b"))
+    for attempt, (keyframes, fmt) in enumerate(plans):
         # Cutting at exact frames re-encodes the section; on some streams (HLS/DASH VODs)
         # that leaves a video track shorter than the audio. Check it and retry the plain way.
         for f in out.parent.glob(stem.name + ".*"):
             f.unlink(missing_ok=True)
         opts["force_keyframes_at_cuts"] = keyframes
-        _download("Section download", opts, url)
+        if fmt:
+            opts["format"] = fmt
+        try:
+            _download("Section download", opts, url)
+        except Exception as e:  # noqa: BLE001
+            errors.append(explain(str(e)))
+            log.warning("Section download attempt %d failed: %s", attempt + 1, errors[-1][-200:])
+            continue
         files = [f for f in out.parent.glob(stem.name + ".*") if f.suffix in (".mp4", ".mkv", ".webm")]
         if not files:
             continue
@@ -232,7 +273,7 @@ def download_section(url: str, out: pathlib.Path, start: float, end: float) -> p
             files[0].replace(keep)
             best = (keep, got)
     if best is None:
-        raise RuntimeError("Section download failed")
+        raise SectionBlocked("Section download failed: " + (errors[-1] if errors else "no file"))
     return best[0]           # the pipeline trims the clip to the video that exists
 
 

@@ -124,7 +124,7 @@ def run_job(job: dict) -> dict:
         rep(f"Done - {len(job['clips'])} clips ready", 1.0)
     except Exception as e:  # noqa: BLE001
         job["status"] = "error"
-        job["error"] = f"{type(e).__name__}: {e}"
+        job["error"] = f"{type(e).__name__}: {youtube.explain(str(e))}"
         rep(f"Failed: {e}", level="error")
         log.debug(traceback.format_exc())      # the message above says what went wrong
     save_job(job)
@@ -393,6 +393,8 @@ def _render_all(job: dict, rep: "Reporter", d: pathlib.Path, src: dict, video, d
     """Render every candidate. Clips already rendered by an earlier (failed) run of this job
     are kept as they are, so a resumed job only renders what is missing."""
     done = {c["index"]: c for c in job.get("clips", []) if (d / c["file"]).exists()}
+    if video is None and job.get("full_video_fallback"):
+        video = _finished(d, "source")
     job["clips"] = []
     for i, c in enumerate(cands):
         if i + 1 in done:
@@ -409,7 +411,20 @@ def _render_all(job: dict, rep: "Reporter", d: pathlib.Path, src: dict, video, d
                 clip_src = prev
             else:
                 rep(f"Downloading clip {i + 1} video section", level="debug")
-                clip_src = youtube.download_section(src["url"], sec, a, b)
+                try:
+                    clip_src = youtube.download_section(src["url"], sec, a, b)
+                except youtube.SectionBlocked as e:
+                    # YouTube blocks partial downloads of this video (HTTP 403 on ffmpeg's
+                    # range requests). A normal download still works: get it once, at 720p
+                    # to save disk, and cut every remaining clip from it locally.
+                    rep(f"YouTube blocked downloading parts of this video ({e}). Downloading the "
+                        "whole video once at 720p instead - this takes longer and uses more disk.",
+                        level="warn")
+                    video = youtube.download_video(src["url"], d, max_height=720,
+                                                   progress=lambda m: rep(m, level="debug"))
+                    job["full_video_fallback"] = True
+                    save_job(job)
+                    clip_src, a = video, 0.0
             offset = a
         win = [w for w in words if c.start - SECTION_PAD <= w["s"] <= c.end + SECTION_PAD]
         clip = render_candidate(job, clip_src, offset, c, win, curve, silence, i, style)

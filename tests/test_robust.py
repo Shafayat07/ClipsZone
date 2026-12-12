@@ -174,3 +174,65 @@ def test_channel_mode_skips_login_only_videos(monkeypatch, tmp_path, capsys):
     assert cli.main(["https://www.youtube.com/@someone", "--videos", "1", "--out", str(tmp_path / "o")]) == 0
     assert ran == ["https://youtu.be/v0", "https://youtu.be/v1"]
     assert "trying the next video" in capsys.readouterr().out
+
+
+def test_ffmpeg_exit_codes_are_decoded_and_403_is_retried(monkeypatch):
+    # Windows reports ffmpeg's AVERROR as an unsigned exit code; 3436169992 is HTTP 403.
+    msg = youtube.explain("\x1b[0;31mERROR:\x1b[0m ffmpeg exited with code 3436169992")
+    assert msg == "ERROR: ffmpeg exited with code 3436169992 (HTTP 403 Forbidden)"
+    assert "(invalid data)" in youtube.explain("ffmpeg exited with code -1094995529")
+    assert youtube.explain("ffmpeg exited with code 1") == "ffmpeg exited with code 1"
+
+    monkeypatch.setattr(config, "YT_RETRY_WAIT", 0)
+    calls = []
+
+    def forbidden():
+        calls.append(1)
+        if len(calls) < 2:
+            raise RuntimeError("ERROR: ffmpeg exited with code 3436169992")
+        return "ok"
+    assert youtube._retry("test", forbidden) == "ok" and len(calls) == 2
+
+
+def test_section_download_tries_a_combined_format_then_reports_blocked(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "YT_RETRY_WAIT", 0)
+    formats = []
+
+    def blocked(what, opts, url):
+        formats.append(opts["format"])
+        raise RuntimeError("ERROR: ffmpeg exited with code 3436169992")
+    monkeypatch.setattr(youtube, "_download", blocked)
+    with pytest.raises(youtube.SectionBlocked, match="HTTP 403"):
+        youtube.download_section("https://youtu.be/x", tmp_path / "s.mp4", 10, 40)
+    assert len(formats) == 3 and "protocol^=http" in formats[-1]
+
+
+def test_blocked_sections_fall_back_to_one_full_download(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from clipszone import pipeline
+    monkeypatch.setattr(config, "JOBS_DIR", tmp_path / "jobs")
+    job = pipeline.new_job({"type": "youtube", "url": "https://youtu.be/x", "name": "v"}, {})
+    d = pipeline.job_dir(job["id"])
+    full = d / "source.mp4"
+    sections, downloads, used = [], [], []
+
+    def section(url, out, a, b):
+        sections.append(a)
+        raise youtube.SectionBlocked("Section download failed: HTTP 403 Forbidden")
+
+    def whole(url, out_dir, progress=None, max_height=None):
+        downloads.append(max_height)
+        full.write_bytes(b"x")
+        return full
+    monkeypatch.setattr(youtube, "download_section", section)
+    monkeypatch.setattr(youtube, "download_video", whole)
+    monkeypatch.setattr(pipeline, "render_candidate",
+                        lambda job, src, off, c, *a: used.append((src, off)) or {"index": len(used),
+                                                                                "file": "x.mp4"})
+    cands = [SimpleNamespace(start=100.0, end=130.0), SimpleNamespace(start=500.0, end=530.0)]
+    pipeline._render_all(job, pipeline.Reporter(job), d, job["source"], None, 3600.0, cands, [],
+                         None, None, SimpleNamespace(name="streamer"))
+    assert sections == [100.0 - pipeline.SECTION_PAD]       # tried once, then gave up on sections
+    assert downloads == [720]                               # whole video fetched once, at 720p
+    assert used == [(full, 0.0), (full, 0.0)]               # every clip cut from it
+    assert job["full_video_fallback"] and any("blocked" in w for w in job["warnings"])
