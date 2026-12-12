@@ -73,4 +73,36 @@ def test_pipeline_records_track_and_warns(tmp_path, monkeypatch):
     assert "beat.mp3" in txt and "LICENSES.txt" in txt          # credit missing -> says so
     job2 = pipeline.run_job(pipeline.new_job({"type": "file", "path": str(src), "name": "v"},
                                              {"style": "edit", "n_clips": 1, "music": "sad"}))
-    assert any("NO MUSIC" in w for w in job2["warnings"]) and job2["clips"][0]["music"] is None
+    # empty mood folder: warned, and ClipsZone's own generated track is used instead
+    assert any("NO MUSIC" in w for w in job2["warnings"])
+    m = job2["clips"][0]["music"]
+    assert m["generated"] and m["mood"] == "sad" and "no copyright" in m["credit"]
+    monkeypatch.setattr(config, "GENERATE_MUSIC", False)
+    job3 = pipeline.run_job(pipeline.new_job({"type": "file", "path": str(src), "name": "v"},
+                                             {"style": "edit", "n_clips": 1, "music": "sad"}))
+    assert job3["clips"][0]["music"] is None
+
+
+def test_generated_tracks_loop_on_the_beat(tmp_path, monkeypatch):
+    from clipszone import musicgen
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    for mood in musicgen.MOODS:
+        x, bpm, bars = musicgen.render(mood, 1)
+        assert abs(len(x) / musicgen.SR - bars * 4 * 60 / bpm) < 0.01      # whole bars: loops cleanly
+        assert 0.85 < abs(x).max() <= 0.91 and (x ** 2).mean() > 0.003       # not silent, not clipped
+    a, b = musicgen.render("phonk", 0)[0], musicgen.render("phonk", 1)[0]
+    assert len(a) != len(b) or not (a == b).all()                            # variants differ
+    g = musicgen.track("funny", 2)
+    assert g.path.exists() and g.bpm > 100 and len(g.beats) == g.bars * 4
+    assert musicgen.track("funny", 2).path == g.path                         # cached
+
+
+def test_mood_is_picked_from_the_clip(lib, monkeypatch):
+    monkeypatch.setattr(config, "GENERATE_MUSIC", True)
+    assert music.choose_mood("auto", "bro what 💀 lmao he fell", "chill") == "funny"
+    assert music.choose_mood("auto", "i miss you, goodbye 💔", "") == "sad"
+    assert music.choose_mood("auto", "the weather is nice", "chill") == "chill"
+    assert music.choose_mood("auto", "insane clutch", "", energy=0.9) == "hype"
+    assert music.choose_mood("auto", "lol lmao 💀", "", allowed=("sad",)) == ""
+    assert music.choose_mood("phonk", "i miss you goodbye 💔") == "phonk"          # fixed mood wins
+    assert music.select("phonk", "s", 0).path.parent.name == "phonk"               # your tracks first

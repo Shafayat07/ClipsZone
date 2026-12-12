@@ -52,7 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--story", dest="story", action=argparse.BooleanOptionalAction, default=None,
                     help="build each Short from several moments (set-up, moment, aftermath); "
                          "on by default for streamer clips")
-    ap.add_argument("--music", default=None, help="music mood folder, or 'none'")
+    ap.add_argument("--music", default=None, help="music mood: auto (match each clip), phonk, hype, funny, sad, epic, chill, suspense, "
+                         "or 'none'. Empty mood folders use ClipsZone's own generated tracks")
     ap.add_argument("--min-len", type=float, default=None)
     ap.add_argument("--max-len", type=float, default=None)
     ap.add_argument("--out", type=pathlib.Path, default=pathlib.Path("clips"))

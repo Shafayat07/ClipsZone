@@ -1,5 +1,17 @@
 # Music beds
 
+**You don't need to add anything.** When a mood folder is empty, ClipsZone writes its own
+original track for that mood (4 variations each of phonk, hype, sad, funny, epic, chill and
+suspense). They are synthesised on your PC from scratch, so they are copyright-free and
+won't get Content ID claims. The upload `.txt` credits them as ClipsZone's own music. Turn
+this off with `CLIPSZONE_GENERATE_MUSIC=0`.
+
+Most styles pick the mood **per clip** ("auto"): a sad moment gets the sad bed, a funny
+one the funny bed, a scary one suspense, a hype one the trap bed. Streamer and podcast clips
+only get music when the moment clearly has a mood. Force one with `--music <mood>`.
+
+Your own tracks always win over the generated ones:
+
 Drop audio files (`.mp3 .wav .m4a .ogg .flac`) into a mood folder. A style picks a track
 from its folder, sets it well under the voice, and ducks it whenever someone talks.
 
@@ -17,8 +29,10 @@ The credit line is added to the clip's upload description automatically.
 | `phonk/` | Hype Edit            | drift phonk / "aggressive phonk" for clutch plays, sports |
 | `sad/`   | Movie / Series       | slowed + reverb, piano, emotional ambient               |
 | `funny/` | Funny / Meme         | goofy ukulele / pizzicato tracks (Kevin MacLeod style)   |
-| `epic/`  | (pick manually)      | orchestral trailer hits                                 |
-| `chill/` | (pick manually)      | lo-fi beats                                             |
+| `epic/`  | auto: motivational, heroic | orchestral trailer hits                     |
+| `hype/`  | auto: hype moments   | trap: fast hats, 808, claps                             |
+| `suspense/` | auto: scary, tense | dark drones, heartbeat, ticking                       |
+| `chill/` | auto: calm, cooking, travel | lo-fi beats                                  |
 
 **Use only tracks you're licensed to use.** Some safe sources:
 - YouTube Audio Library (free, cleared for YouTube): studio.youtube.com → Audio library

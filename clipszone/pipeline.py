@@ -766,7 +766,7 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
         ass_path.write_text(ass_text, encoding="utf-8")
     bleeps = bleep_ranges(mapped) if style.censor else []
     out = d / f"{stem}.mp4"
-    track = music_lib.pick(style.music_mood, music_seed(job), index)
+    track = clip_track(job, c, style, index, " ".join(w["w"] for w in rel), curve)
     payoff_at = map_time(c.peak - c.start, keep)
     vo_info, vo_parts = make_voiceover(job, c, style, d, stem, out_dur, teaser_len, payoff_at)
     render_clip(src, out, ls, le, rplan, style, ass_path, punches, boom,
@@ -847,7 +847,7 @@ def render_story(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     ass_path.write_text(ass_text, encoding="utf-8")
     bleeps = bleep_ranges(mapped) if style.censor else []
     out = d / f"{stem}.mp4"
-    track = music_lib.pick(style.music_mood, music_seed(job), index)
+    track = clip_track(job, c, style, index, " ".join(w["w"] for w in mapped), curve)
     render_clip(src, out, ls, ls + span, rplan, style, ass_path, punches, boom,
                 keep=keep, overlays=overlays, bleeps=bleeps,
                 music=track.path if track else None, transitions=trans,
@@ -877,8 +877,12 @@ def render_beat_edit(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     punchline, sigma tail of the main character, music only (see beatedit.py)."""
     d = job_dir(job["id"])
     stem = f"clip_{index + 1:02d}"
-    track = music_lib.pick(style.music_mood, music_seed(job), index)
-    bpm, beats = beat_times(track.path) if track else (0.0, [])
+    track = clip_track(job, c, style, index)
+    if track is not None and track.bpm:            # generated: the grid is known exactly
+        bpm = track.bpm
+        beats = [i * 60.0 / bpm for i in range(int(120 * bpm / 60))]
+    else:
+        bpm, beats = beat_times(track.path) if track else (0.0, [])
     vs, ve = video_span(src)
     m_lo, m_hi = vs + offset, ve + offset - 0.05
     lo = max(m_lo, c.start - 30)
@@ -983,6 +987,26 @@ def fit_to_video(c: Candidate, src: pathlib.Path, offset: float) -> None:
                 c.start, c.end, vs, ve)
     if c.end - c.start < 3:
         raise RuntimeError("The downloaded video for this clip is too short")
+
+
+def clip_track(job: dict, c: Candidate, style, index: int, text: str = "",
+               curve: np.ndarray | None = None) -> "music_lib.Track | None":
+    """The music bed for one clip: the style's mood, or for "auto" the mood of this clip
+    (its words, hook and title, and how hyped it is); your own track for that mood if
+    music/<mood>/ has one, else ClipsZone's generated copyright-free track."""
+    energy = 0.0
+    if curve is not None and len(curve):
+        i = int(min(max(c.peak, 0), len(curve) - 1))
+        energy = float(np.clip(curve[i], 0, 1))
+    mood = music_lib.choose_mood(style.music_mood, " ".join([text, c.hook or "", c.title or ""]),
+                                 style.music_default, energy, tuple(style.music_moods))
+    if style.beat_edit and mood not in ("phonk", "hype", "epic"):
+        mood = "phonk"
+    track = music_lib.select(mood, music_seed(job), index)
+    if track is not None:
+        log.info("Clip %d music: %s (%s%s)", index + 1, track.name, track.mood,
+                 ", generated" if track.generated else "")
+    return track
 
 
 def music_seed(job: dict) -> str:

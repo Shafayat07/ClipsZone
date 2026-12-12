@@ -234,9 +234,14 @@ Set `CLIPSZONE_SFX` to use another folder.
 
 ### Music
 
-No copyrighted music is bundled. Drop licensed tracks into `music/<mood>/` (see
-[music/README.md](music/README.md)), or add a trending sound in the YouTube Shorts editor
-when you upload.
+Every clip gets music that fits it, with nothing to download: when `music/<mood>/` is
+empty, ClipsZone writes its own **original, copyright-free** track for that mood (phonk,
+hype, sad, funny, epic, chill, suspense; 4 variations each, made on your PC, about 1 MB
+each). Most styles pick the mood **per clip** from what's said and how hyped it is, so a sad
+moment gets the sad bed and a funny one the funny bed; streamer and podcast clips only get
+music when the moment clearly has a mood. Your own tracks in `music/<mood>/` always win
+(see [music/README.md](music/README.md)). `--music <mood>` forces one, `--music none` turns
+it off, and `CLIPSZONE_GENERATE_MUSIC=0` turns the generated tracks off.
 
 ## The research tool: analyse ~100 top clipping channels
 
@@ -303,6 +308,7 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 | `clipszone/fx.py` | funny/hype layer: impact freeze, instant replay, viewer comment stickers |
 | `clipszone/voiceover.py` | optional local TTS voiceover |
 | `clipszone/music.py` | music library: deterministic picks + licence credits |
+| `clipszone/musicgen.py` | ClipsZone's own copyright-free music, synthesised per mood |
 | `clipszone/pipeline.py` | job orchestration, re-render |
 | `clipszone/server.py`, `web/` | FastAPI backend + single-page UI |
 | `tools/analyze_channels.py` | the 100-channel style study |
@@ -313,7 +319,7 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 python -m pytest
 ```
 
-The 96 tests (one is skipped unless the Kokoro voice model is installed) cover signal
+The 98 tests (one is skipped unless the Kokoro voice model is installed) cover signal
 parsing, clip selection, captions, emoji, censoring, jump cuts, chunked audio analysis,
 auto style, the built-in and Ollama judges, profiles and titles, music tracking, facecam
 detection, the edit effects, hook-first, voiceover, beat edits, story edits, the impact/replay/comment layer, retries, the transcript

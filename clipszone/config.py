@@ -60,3 +60,6 @@ MAX_SOURCE_HEIGHT = int(os.environ.get("CLIPSZONE_MAX_HEIGHT", "1080"))
 
 for d in (JOBS_DIR, SFX_DIR):
     d.mkdir(parents=True, exist_ok=True)
+
+# Use ClipsZone's own generated, copyright-free music when a mood folder has no tracks.
+GENERATE_MUSIC = os.environ.get("CLIPSZONE_GENERATE_MUSIC", "1").lower() not in ("0", "off", "false", "no")

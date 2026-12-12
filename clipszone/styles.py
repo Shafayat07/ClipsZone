@@ -50,7 +50,9 @@ class Style:
     layout: str                    # blur_fit | crop | split | auto
     caption: CaptionStyle = field(default_factory=CaptionStyle)
     hook: HookStyle = field(default_factory=HookStyle)
-    music_mood: str = ""           # folder in music/ ("" = no music)
+    music_mood: str = ""           # folder in music/ ("" = no music, "auto" = by the clip's mood)
+    music_default: str = ""        # "auto": mood when nothing stands out ("" = no music then)
+    music_moods: tuple = ()        # "auto": moods it may pick (empty = any)
     music_db: float = -24.0        # music bed level under speech
     sfx_whoosh: bool = True        # whoosh on first frame
     sfx_boom: bool = False         # bass boom on the peak moment
@@ -116,7 +118,8 @@ _add(Style(
     caption=CaptionStyle(font="Montserrat Black", size=96, highlight="FFE600",
                          words_per_chunk=5, y=0.6, fx="glow"),
     hook=HookStyle(font="Montserrat Black", size=76, duration=3.0),
-    music_mood="", sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=True, shake=True,
+    music_mood="auto", music_db=-26, music_moods=("funny", "sad", "suspense", "hype"),
+    sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=True, shake=True,
     censor=True, emoji=True, story=True, transitions=True, vignette=True, fade_out=0.5,
     impact=True, replay=True, quotes=True,
     min_len=18, max_len=50,
@@ -134,7 +137,8 @@ _add(Style(
     caption=CaptionStyle(font="Montserrat Black", size=100, highlight="FFE600",
                          words_per_chunk=6, y=0.5, fx="glow"),
     hook=HookStyle(enabled=False),
-    music_mood="", sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=False, shake=False,
+    music_mood="auto", music_db=-27, music_moods=("funny", "sad", "suspense", "hype", "epic"),
+    sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=False, shake=False,
     grade=0.9, push_in=0.04, censor=True, emoji=True, story=True, transitions=True,
     vignette=True, fade_out=0.6, fps=60, impact=True, replay=False, quotes=True,
     min_len=30, max_len=55, title_format="streamer",
@@ -150,7 +154,8 @@ _add(Style(
     caption=CaptionStyle(font="Montserrat Black", size=128, highlight="2BFF5F",
                          words_per_chunk=2, y=0.66, outline_px=8),
     hook=HookStyle(font="Montserrat Black", size=74, duration=2.5),
-    music_mood="", sfx_whoosh=True, sfx_boom=False, zoom_punch=True,
+    music_mood="auto", music_db=-28, music_moods=("epic", "sad", "suspense", "chill"),
+    sfx_whoosh=True, sfx_boom=False, zoom_punch=True,
     min_len=25, max_len=58, jump_cuts=True, emoji=True,
 ))
 
@@ -167,7 +172,8 @@ _add(Style(
                          outline_px=4, shadow_px=2),
     hook=HookStyle(font="Anton", size=132, color="FFFFFF", box="", y=0.17,
                    duration=0, uppercase=True),
-    music_mood="sad", music_db=-22, sfx_whoosh=False, sfx_boom=False,
+    music_mood="auto", music_default="sad", music_db=-22,
+    music_moods=("sad", "suspense", "epic", "funny", "chill"), sfx_whoosh=False, sfx_boom=False,
     zoom_punch=False, progress_bar=True, bar_color="FFFFFF", grade=0.8, push_in=0.04,
     min_len=30, max_len=60,
 ))
@@ -183,7 +189,8 @@ _add(Style(
                          words_per_chunk=2, y=0.64, outline_px=8),
     hook=HookStyle(font="Luckiest Guy", size=82, color="FFFFFF", box="FF2D55",
                    duration=3.0),
-    music_mood="funny", music_db=-26, sfx_whoosh=True, sfx_boom=True,
+    music_mood="auto", music_default="funny", music_moods=("funny", "suspense", "hype"),
+    music_db=-26, sfx_whoosh=True, sfx_boom=True,
     zoom_punch=True, flash=True, shake=True, min_len=12, max_len=40, emoji=True,
     impact=True, replay=True, quotes=True,
 ))
@@ -305,7 +312,10 @@ def apply_research_profile(path=None) -> list[str]:
             share, bass = prof.get("music_share"), prof.get("music_bass_heavy_share")
             if key == "meme":          # meme borrows the streamer numbers; keep its own music
                 share = bass = None
-            if share is not None and share < 0.25:
+            if s.music_mood == "auto":      # picked per clip; only change the fallback
+                if share is not None and share < 0.25:
+                    s.music_default = ""
+            elif share is not None and share < 0.25:
                 s.music_mood = ""
             elif bass is not None and bass >= 0.3 and not s.music_mood:
                 s.music_mood, s.music_db = "phonk", -20.0
