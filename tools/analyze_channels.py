@@ -490,6 +490,7 @@ def main() -> None:
     if a.rebuild:
         rebuild(a.out, a.include_official)
         return
+    (a.out / "channels_all.json").unlink(missing_ok=True)   # belongs to the previous run
     if a.seed:
         urls = [u.strip() for u in a.seed.read_text(encoding="utf-8").splitlines() if u.strip() and not u.startswith("#")]
         channels = [{"id": u, "name": u.rsplit("/", 1)[-1], "url": u, "niche": "custom"} for u in urls]
