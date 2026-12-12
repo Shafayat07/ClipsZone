@@ -75,11 +75,13 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     has_audio = _has_audio(src)
     fc: list[str] = []
 
+    # Never black: if the source's video track ends early, hold its last frame.
+    fc.append(f"[0:v]tpad=stop_mode=clone:stop_duration={span:.3f}[v0]")
     # Jump cuts: drop the silent pauses, then rebuild timestamps.
-    vsrc, asrc = "0:v", "0:a"
+    vsrc, asrc = "v0", "0:a"
     if len(keep) > 1:
         sel = _between(keep)
-        fc.append(f"[0:v]fps={FPS},select='{sel}',setpts=N/({FPS}*TB)[vcut]")
+        fc.append(f"[v0]fps={FPS},select='{sel}',setpts=N/({FPS}*TB)[vcut]")
         vsrc = "vcut"
         if has_audio:
             fc.append(f"[0:a]aselect='{sel}',asetpts=N/SR/TB[acut]")

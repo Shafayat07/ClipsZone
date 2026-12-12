@@ -198,3 +198,26 @@ def test_cli_with_profile_caps_length(tmp_path, monkeypatch):
     job = pipeline.load_job(job["id"])
     assert job["profile"] == "shafayat" and job["style_used"] == "edit"
     assert all(c["out_length"] <= 20.01 for c in job["clips"])
+
+
+def test_clip_is_kept_inside_the_real_video(tmp_path):
+    from clipszone import pipeline, render
+    from clipszone.reframe import Plan
+    from clipszone.scoring import Candidate
+    from clipszone.styles import get_style
+    # 20 s of audio but only 12 s of video: what a bad section download looks like
+    src = tmp_path / "short_video.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=12",
+                    "-f", "lavfi", "-i", "sine=f=440:d=20", "-c:v", "libx264", "-preset", "ultrafast",
+                    str(src)], check=True)
+    c = Candidate(start=105, end=115, peak=110, score=1, reasons={})      # offset 100 -> 5..15 s
+    pipeline.fit_to_video(c, src, 100.0)
+    assert c.end <= 112.0 and abs((c.end - c.start) - 10) < 0.2 and c.start <= c.peak
+    # and the renderer holds the last frame instead of going black if asked to run past it
+    out = tmp_path / "o.mp4"
+    render.render_clip(src, out, 6, 18, Plan("blur_fit", 640, 360), get_style("movie"), None, [], None,
+                       music=None)
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", "11.5", "-i", str(out), "-frames:v", "1",
+                          "-vf", "scale=32:32", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+                         capture_output=True).stdout
+    assert raw and sum(raw) / len(raw) > 20          # not black

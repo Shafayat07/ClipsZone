@@ -16,7 +16,7 @@ import numpy as np
 from . import config, judge, llm, local_llm, profiles, youtube
 from . import music as music_lib
 from .captions import bleep_ranges, build_ass, build_srt
-from .reframe import face_hint, plan as reframe_plan, probe
+from .reframe import face_hint, plan as reframe_plan, probe, video_span
 from .render import render_clip, thumbnail
 from .scoring import Candidate, fuse, pick_clips
 from .signals import audio as audio_sig
@@ -362,6 +362,7 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                      words: list[dict], curve: np.ndarray, silence: np.ndarray | None,
                      index: int, style) -> dict:
     d = job_dir(job["id"])
+    fit_to_video(c, src, offset)
     dur = c.end - c.start
     ls, le = c.start - offset, c.end - offset            # times inside `src`
     scenes = detect_scenes(src, ls, le)
@@ -420,6 +421,27 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                  "transcript": " ".join(w["w"] for w in rel)[:1200],
                  "media": src.name, "offset": offset})
     return clip
+
+
+def fit_to_video(c: Candidate, src: pathlib.Path, offset: float) -> None:
+    """Keep the clip inside the part of `src` that really has video (a short section
+    download used to leave the end of a clip black). Shifts the clip back if it can, so
+    the length and the peak are kept; otherwise trims the end."""
+    vs, ve = video_span(src)
+    vs, ve = vs + offset, ve + offset - 0.05
+    if c.start >= vs and c.end <= ve:
+        return
+    length = c.end - c.start
+    if c.end > ve:
+        c.end = ve
+        c.start = max(vs, min(c.start, ve - length))
+    if c.start < vs:
+        c.start = vs
+        c.end = min(ve, vs + length)
+    log.warning("Clip moved to %.1f-%.1f: the source video only covers %.1f-%.1f",
+                c.start, c.end, vs, ve)
+    if c.end - c.start < 3:
+        raise RuntimeError("The downloaded video for this clip is too short")
 
 
 def music_seed(job: dict) -> str:

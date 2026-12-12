@@ -43,6 +43,19 @@ def probe(path: pathlib.Path) -> dict:
             "duration": float(d["format"].get("duration", 0))}
 
 
+def video_span(path: pathlib.Path) -> tuple[float, float]:
+    """(first, last) timestamp of the actual VIDEO stream. Merged downloads can have a video
+    track that stops before the audio; rendering past it gives black frames."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                          "packet=pts_time", "-of", "csv=p=0", str(path)],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    ts = [float(x) for x in out.split() if x.strip() and x.strip() != "N/A"]
+    if not ts:
+        d = probe(path)["duration"]
+        return 0.0, d
+    return min(ts), max(ts)
+
+
 def _frames(path: pathlib.Path, start: float, dur: float, sw: int, sh: int, fps: float = 2):
     h = int(round(SAMPLE_W * sh / sw / 2) * 2)
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}",

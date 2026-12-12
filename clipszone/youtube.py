@@ -9,6 +9,7 @@ Engagement data we pull (the same signals human clippers look at):
 from __future__ import annotations
 
 import json
+import logging
 import pathlib
 import re
 from typing import Any, Callable
@@ -16,6 +17,8 @@ from typing import Any, Callable
 import yt_dlp
 
 from . import config
+
+log = logging.getLogger(__name__)
 
 Progress = Callable[[str], None]
 
@@ -149,12 +152,32 @@ def download_section(url: str, out: pathlib.Path, start: float, end: float) -> p
         "download_ranges": download_range_func(None, [(max(0.0, start), end)]),
         "force_keyframes_at_cuts": True,
     }
-    with _ydl(**opts) as ydl:
-        ydl.download([url])
-    files = [f for f in out.parent.glob(stem.name + ".*") if f.suffix in (".mp4", ".mkv", ".webm")]
-    if not files:
+    want = end - max(0.0, start)
+    best = None
+    for attempt, keyframes in enumerate((True, False)):
+        # Cutting at exact frames re-encodes the section; on some streams (HLS/DASH VODs)
+        # that leaves a video track shorter than the audio. Check it and retry the plain way.
+        for f in out.parent.glob(stem.name + ".*"):
+            f.unlink(missing_ok=True)
+        opts["force_keyframes_at_cuts"] = keyframes
+        with _ydl(**opts) as ydl:
+            ydl.download([url])
+        files = [f for f in out.parent.glob(stem.name + ".*") if f.suffix in (".mp4", ".mkv", ".webm")]
+        if not files:
+            continue
+        from .reframe import video_span
+        a, b = video_span(files[0])
+        got = b - a
+        if got >= want - 1.5:
+            return files[0]
+        log.warning("Section video is %.1fs, expected %.1fs (attempt %d)", got, want, attempt + 1)
+        keep = files[0].with_name(f"{stem.name}.short{files[0].suffix}")
+        if best is None or got > best[1]:
+            files[0].replace(keep)
+            best = (keep, got)
+    if best is None:
         raise RuntimeError("Section download failed")
-    return files[0]
+    return best[0]           # the pipeline trims the clip to the video that exists
 
 
 def download_live_chat(url: str, out_dir: pathlib.Path) -> pathlib.Path | None:
