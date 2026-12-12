@@ -69,7 +69,8 @@ def _env(t0: float, rise: float, hold: float, fall: float) -> str:
 def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
               dur: float, W: int, H: int, pulses: list[float] | None = None,
               flashes: list[float] | None = None, tail_at: float | None = None,
-              transitions: list[tuple[float, str]] | None = None) -> str:
+              transitions: list[tuple[float, str]] | None = None,
+              holds: list[tuple[float, float, float]] | None = None) -> str:
     """One cheap per-frame pass for the "edited" look (no extra decode, one scale):
     slow push-in over the clip, eased punch-in zooms on the peaks, a shake + white flash on
     the impact moment, then a colour grade (contrast, saturation, sharpen).
@@ -77,6 +78,7 @@ def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
     flash on each cut) and `tail_at` (from there on: the high-contrast black & white
     "sigma" look). `transitions` [(t, kind)] mark story cuts: "glitch" (RGB split, noise,
     white scan bars), "whip" (zoom kick + motion blur) or "leak" (green light-leak flash).
+    `holds` [(t0, t1, zoom)] keep the frame zoomed in over a span (impact freeze, replay).
     Returns an ffmpeg filter chain (no labels), or "" when every effect is off."""
     parts = []
     zoom = []
@@ -86,6 +88,9 @@ def motion_fx(style: Style, punch_times: list[float], boom_time: float | None,
         zoom += [f"0.12*{_env(t, 0.08, 0.35, 0.2)}" for t in punch_times]
     zoom += [f"0.045*clip(1-(t-{t:.3f})/0.22\\,0\\,1)*gte(t\\,{t:.3f})" for t in (pulses or [])]
     trans = transitions or []
+    for t0, t1, z in holds or []:
+        ramp = min(0.12, (t1 - t0) / 3)
+        zoom.append(f"{z:.3f}*clip((t-{t0:.3f})/{ramp:.3f}\\,0\\,1)*clip(({t1:.3f}-t)/{ramp:.3f}\\,0\\,1)")
     zoom += [f"0.16*clip(1-abs(t-{t:.3f})/0.14\\,0\\,1)" for t, k in trans if k == "whip"]
     shake = style.shake and boom_time is not None
     if shake and not zoom:
@@ -190,7 +195,9 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                 music: pathlib.Path | None | str = "auto",
                 voiceover: list[dict] | None = None, pulses: list[float] | None = None,
                 flashes: list[float] | None = None, tail_at: float | None = None,
-                transitions: list[tuple[float, str]] | None = None) -> pathlib.Path:
+                transitions: list[tuple[float, str]] | None = None,
+                holds: list[tuple[float, float, float]] | None = None,
+                sfx_events: list[tuple[float, str]] | None = None) -> pathlib.Path:
     """start/end are times in `src`. `keep` are clip-relative ranges to keep, in output order:
     (a, b) or (a, b, speed) - speed 0.5 is slow motion, speed 0 freezes frame a for b - a s;
     punch/boom/overlay/bleep times are in OUTPUT time (after jump cuts). `music` is the bed
@@ -266,7 +273,8 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     fc.append(_video_chain(plan, W, H, vsrc))
     cur = "base"
 
-    fx = motion_fx(style, punch_times, boom_time, dur, W, H, pulses, flashes, tail_at, transitions)
+    fx = motion_fx(style, punch_times, boom_time, dur, W, H, pulses, flashes, tail_at, transitions,
+                   holds)
     if fx:
         fc.append(f"[{cur}]{fx}[fx]")
         cur = "fx"
@@ -337,6 +345,15 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
         inputs += ["-i", sfx["boom"]]
         fc.append(f"[{idx}:a]aresample=48000,volume=-6dB,adelay={ms}|{ms}[bm]")
         mix.append("[bm]"); idx += 1
+
+    for k, (t, name) in enumerate(sfx_events or []):
+        if name not in sfx or not 0 <= t < dur - 0.1:
+            continue
+        ms = int(t * 1000)
+        inputs += ["-i", sfx[name]]
+        fc.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=-8dB,"
+                  f"adelay={ms}|{ms}[sx{k}]")
+        mix.append(f"[sx{k}]"); idx += 1
 
     if mix:
         if len(mix) == 1:

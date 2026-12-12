@@ -50,10 +50,45 @@ def boom(dur: float = 1.1) -> np.ndarray:
     return np.tanh(x * 2.2)
 
 
+def rewind(dur: float = 0.7) -> np.ndarray:
+    """Tape-rewind chirps for the instant replay."""
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    out = np.zeros(n)
+    for k in range(7):
+        t0 = k * dur / 7
+        m = (t >= t0) & (t < t0 + dur / 9)
+        tt = t[m] - t0
+        f = 2400 - 1600 * tt / (dur / 9)
+        out[m] += np.sin(2 * np.pi * np.cumsum(f) / SR) * np.hanning(m.sum())
+    noise = np.random.default_rng(5).standard_normal(n) * 0.15
+    return out + noise * np.sin(np.linspace(0, np.pi, n))
+
+
+def pop(dur: float = 0.18) -> np.ndarray:
+    """Short bubbly pop for stickers / comment bubbles."""
+    n = int(SR * dur)
+    t = np.arange(n) / SR
+    f = 380 + 900 * np.exp(-t * 40)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 28)
+
+
+SOUNDS = {"whoosh": whoosh, "boom": boom, "rewind": rewind, "pop": pop}
+USER_EXT = (".wav", ".mp3", ".ogg", ".m4a", ".flac")
+
+
 def ensure_sfx() -> dict[str, str]:
-    paths = {"whoosh": config.SFX_DIR / "whoosh.wav", "boom": config.SFX_DIR / "boom.wav"}
-    if not paths["whoosh"].exists():
-        _write(paths["whoosh"], whoosh())
-    if not paths["boom"].exists():
-        _write(paths["boom"], boom())
-    return {k: str(v) for k, v in paths.items()}
+    """Paths of the sound effects. A file of the same name in your sfx/ folder (e.g.
+    sfx/boom.mp3 = your vine boom) is used instead of the synthesised one."""
+    paths = {}
+    for name, make in SOUNDS.items():
+        own = next((config.USER_SFX_DIR / f"{name}{e}" for e in USER_EXT
+                    if (config.USER_SFX_DIR / f"{name}{e}").is_file()), None)
+        if own:
+            paths[name] = str(own)
+            continue
+        p = config.SFX_DIR / f"{name}.wav"
+        if not p.exists():
+            _write(p, make())
+        paths[name] = str(p)
+    return paths

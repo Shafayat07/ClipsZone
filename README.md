@@ -54,12 +54,24 @@ is available, but only if you choose it.
 
    **Story edits** (on by default for streamer clips, `--story` / `--no-story` or the
    *Story edit* menu to change it) don't post one continuous cut. ClipsZone takes the peak,
-   then picks the sentences around it (up to 4 minutes before, 2 after) that mention the
+   then picks the sentences around it (up to 2½ minutes before, 1¼ after) that mention the
    same people and things or that chat and the audio reacted to, keeps them in story order
    (at most 7 moments; moments under 2.5 s apart play through), and adds a transition only
    where the story skips ahead. Colours and transitions rotate between clips, so a batch
    doesn't look copy-pasted. If there isn't enough speech around a moment, that clip is
    rendered the normal way.
+
+   **The funny/hype layer** (Streamer, Story, Meme and Hype presets) works even when
+   nobody talks, so a silent clip is still edited:
+   - **Impact freeze:** the frame freezes and zooms on the big moment for half a second.
+   - **Instant replay:** the moment plays again in slow motion with a rewind sound and a
+     red `REPLAY` badge (not in Story edits, which already jump around).
+   - **Viewer comments:** the most-liked timestamped YouTube comments about this moment
+     pop up as comment stickers with their like count, and the best one can become the
+     hook ("bro really thought he was LeBron 💀").
+   - **Chat card:** when the stream has chat replay, the real messages appear on plain
+     clips too, with what chat spammed.
+   Overlays are kept off the freeze and the replay so they never cover the punchline.
 
 5. **Review and tweak** in the browser: watch each clip with its score and why it was
    picked, edit the hook or title, switch style, re-render, and download the video, the
@@ -213,6 +225,13 @@ cents per video.
 | `CLIPSZONE_FACE_MATCH_DOWNLOAD` | `1` | `0` stops the one-time SFace download (skslayed tail matching) |
 | `CLIPSZONE_VOICES` | `./assets/voices` | Kokoro / Piper voice models |
 
+### Your own sound effects
+
+ClipsZone makes its own whoosh, boom, rewind and pop sounds. To use meme sounds you have
+the rights to instead, put them in the `sfx/` folder named `boom`, `whoosh`, `rewind` or
+`pop` (`.wav`, `.mp3`, `.ogg`, `.m4a` or `.flac`), for example `sfx/boom.mp3`.
+Set `CLIPSZONE_SFX` to use another folder.
+
 ### Music
 
 No copyrighted music is bundled. Drop licensed tracks into `music/<mood>/` (see
@@ -281,6 +300,7 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 | `clipszone/facecam.py` | find and save a streamer's facecam box |
 | `clipszone/beatedit.py` | skslayed beat-synced edits |
 | `clipszone/story.py` | story edits: picks the moments, chat card + label, transitions |
+| `clipszone/fx.py` | funny/hype layer: impact freeze, instant replay, viewer comment stickers |
 | `clipszone/voiceover.py` | optional local TTS voiceover |
 | `clipszone/music.py` | music library: deterministic picks + licence credits |
 | `clipszone/pipeline.py` | job orchestration, re-render |
@@ -293,10 +313,10 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 python -m pytest
 ```
 
-The 90 tests (one is skipped unless the Kokoro voice model is installed) cover signal
+The 96 tests (one is skipped unless the Kokoro voice model is installed) cover signal
 parsing, clip selection, captions, emoji, censoring, jump cuts, chunked audio analysis,
 auto style, the built-in and Ollama judges, profiles and titles, music tracking, facecam
-detection, the edit effects, hook-first, voiceover, beat edits, story edits, retries, the transcript
+detection, the edit effects, hook-first, voiceover, beat edits, story edits, the impact/replay/comment layer, retries, the transcript
 cache, resuming, the command line, and full end-to-end renders.
 
 ## Use it responsibly

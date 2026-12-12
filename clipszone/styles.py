@@ -90,6 +90,9 @@ class Style:
     transitions: bool = False      # glitch / whip / light-leak on story and scene cuts
     vignette: bool = False         # darken the frame edges
     fade_out: float = 0.0          # fade video + audio to black over the last N seconds
+    impact: bool = False           # freeze + zoom + hit on the big moment (see fx.py)
+    replay: bool = False           # ...then replay it in slow motion with a REPLAY tag
+    quotes: bool = False           # viewers' timestamped comments as stickers + hook
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -115,6 +118,7 @@ _add(Style(
     hook=HookStyle(font="Montserrat Black", size=76, duration=3.0),
     music_mood="", sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=True, shake=True,
     censor=True, emoji=True, story=True, transitions=True, vignette=True, fade_out=0.5,
+    impact=True, replay=True, quotes=True,
     min_len=18, max_len=50,
 ))
 
@@ -132,7 +136,7 @@ _add(Style(
     hook=HookStyle(enabled=False),
     music_mood="", sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=False, shake=False,
     grade=0.9, push_in=0.04, censor=True, emoji=True, story=True, transitions=True,
-    vignette=True, fade_out=0.6, fps=60,
+    vignette=True, fade_out=0.6, fps=60, impact=True, replay=False, quotes=True,
     min_len=30, max_len=55, title_format="streamer",
 ))
 
@@ -181,6 +185,7 @@ _add(Style(
                    duration=3.0),
     music_mood="funny", music_db=-26, sfx_whoosh=True, sfx_boom=True,
     zoom_punch=True, flash=True, shake=True, min_len=12, max_len=40, emoji=True,
+    impact=True, replay=True, quotes=True,
 ))
 
 _add(Style(
@@ -196,7 +201,7 @@ _add(Style(
                    duration=3.0),
     music_mood="phonk", music_db=-18, sfx_whoosh=True, sfx_boom=True,
     zoom_punch=True, progress_bar=True, bar_color="FF2D55", grade=0.9, flash=True, shake=True,
-    min_len=12, max_len=35,
+    min_len=12, max_len=35, impact=True, replay=True, quotes=True,
 ))
 
 

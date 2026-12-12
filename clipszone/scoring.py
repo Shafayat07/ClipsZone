@@ -33,6 +33,8 @@ class Candidate:
     teaser: list | None = None      # hook-first: [start, end] of the cold open (source time)
     vo_lines: dict | None = None    # voiceover script {"hook", "context", "payoff"} (None = write one)
     story: dict | None = None       # story edit plan (see story.py); start/end = its core
+    quotes: list | None = None      # viewers' timestamped comments about this moment (fx.py)
+    chat: dict | None = None        # chat-replay card for a plain (non-story) clip
 
     @property
     def length(self) -> float:

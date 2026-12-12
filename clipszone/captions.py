@@ -175,8 +175,8 @@ def label_events(labels: list[dict], width: int, height: int, seed: int = 0) -> 
                 if sep else r"{\c" + c2 + "}*" + text + "*")
         y = int(height * lb.get("y", 0.5))
         a, b = lb["start"], lb["end"]
-        for layer, extra in ((3, r"\1a&HFF&\3c" + c2 + r"\3a&H40&\bord12\blur12"),
-                             (4, r"\bord3\3c&H000000&\shad2")):
+        for layer, extra in ((9, r"\1a&HFF&\3c" + c2 + r"\3a&H40&\bord12\blur12"),
+                             (10, r"\bord3\3c&H000000&\shad2")):
             out.append(f"Dialogue: {layer},{_ts(a)},{_ts(b)},Label,,0,0,0,,"
                        + "{" + rf"\an5\pos({width // 2},{y})\fad(80,120)"
                        + r"\fscx80\fscy80\t(0,100,\fscx100\fscy100)" + extra + "}" + body)
@@ -212,10 +212,80 @@ def chat_events(card: dict, width: int, height: int) -> list[str]:
     return out
 
 
+def _round_rect(w: int, h: int, r: int) -> str:
+    return (f"m {r} 0 l {w - r} 0 b {w} 0 {w} 0 {w} {r} l {w} {h - r} b {w} {h} {w} {h} {w - r} {h} "
+            f"l {r} {h} b 0 {h} 0 {h} 0 {h - r} l 0 {r} b 0 0 0 0 {r} 0")
+
+
+def quote_events(quotes: list[dict], width: int, height: int) -> list[str]:
+    """Viewer comments as YouTube-style comment stickers (white card, avatar, name, text,
+    likes) that slide in at the moment they talk about."""
+    out = []
+    size, line_h, cpl = 56, 68, 24
+    for k, q in enumerate(quotes):
+        a, b = q["start"], q["end"]
+        text = _esc(strip_emoji(q["text"])).strip()
+        if not text:
+            continue
+        lines = _wrap(text, cpl).split(r"\N")[:3]
+        w = int(min(width * 0.9, max(len(ln) for ln in lines) * size * 0.58 + 120))
+        h = 84 + len(lines) * line_h + 52
+        x = (width - w) // 2
+        y = int(height * (0.70 if k % 2 == 0 else 0.30)) - h // 2
+        mv = lambda px, py: rf"\move({px - 70},{py},{px},{py},0,140)\fad(90,160)"  # noqa: E731
+        out.append(f"Dialogue: 7,{_ts(a)},{_ts(b)},Chat,,0,0,0,,"
+                   + "{" + rf"\an7{mv(x, y)}\bord0\shad6\4c&H000000&\4a&H90&\1c&HFFFFFF&\p1"
+                   + "}" + _round_rect(w, h, 28) + r"{\p0}")
+        hue = CHAT_NAME_COLOURS[sum(map(ord, q.get("author") or "x")) % len(CHAT_NAME_COLOURS)]
+        out.append(f"Dialogue: 8,{_ts(a)},{_ts(b)},Chat,,0,0,0,,"
+                   + "{" + rf"\an7{mv(x + 28, y + 22)}\bord0\shad0\1c{_inline(hue)}\p1" + "}"
+                   + "m 20 0 b 31 0 40 9 40 20 b 40 31 31 40 20 40 b 9 40 0 31 0 20 b 0 9 9 0 20 0"
+                   + r"{\p0}")
+        name = _esc(q.get("author") or "viewer")[:22]
+        out.append(f"Dialogue: 8,{_ts(a)},{_ts(b)},Chat,,0,0,0,,"
+                   + "{" + rf"\an7{mv(x + 82, y + 24)}\bord0\shad0\fs40\1c&H707070&" + "}"
+                   + "@" + name)
+        for i, ln in enumerate(lines):
+            out.append(f"Dialogue: 8,{_ts(a)},{_ts(b)},Chat,,0,0,0,,"
+                       + "{" + rf"\an7{mv(x + 30, y + 80 + i * line_h)}\bord0\shad0\fs{size}"
+                       + r"\1c&H101010&" + "}" + ln)
+        likes = q.get("likes") or 0
+        if likes:
+            from .fx import short_count
+            out.append(f"Dialogue: 8,{_ts(a)},{_ts(b)},Chat,,0,0,0,,"
+                       + "{" + rf"\an7{mv(x + 30, y + h - 50)}\bord0\shad0\fs38\1c&H5050E0&" + "}"
+                       + f"{short_count(likes)} likes")
+    return out
+
+
+def tag_events(tags: list[dict], width: int, height: int) -> list[str]:
+    """Small badges like a broadcast REPLAY tag (top-left, red, blinking dot)."""
+    out = []
+    for t in tags:
+        a, b = t["start"], t["end"]
+        text = _esc(t["text"]).upper()
+        w = int(len(text) * 34 + 96)
+        x, y = 56, int(height * 0.1)
+        out.append(f"Dialogue: 7,{_ts(a)},{_ts(b)},Chat,,0,0,0,,"
+                   + "{" + rf"\an7\pos({x},{y})\bord0\shad0\1c&H2020E0&\fad(80,80)\p1" + "}"
+                   + _round_rect(w, 74, 14) + r"{\p0}")
+        out.append(f"Dialogue: 8,{_ts(a)},{_ts(b)},Chat,,0,0,0,,"
+                   + "{" + rf"\an4\pos({x + 26},{y + 37})\bord0\shad0\1c&HFFFFFF&\fad(80,80)"
+                   + r"\t(0,300,\alpha&HFF&)\t(300,600,\alpha&H00&)\t(600,900,\alpha&HFF&)"
+                   + r"\t(900,1200,\alpha&H00&)\p1" + "}"
+                   + "m 0 -12 b 7 -12 12 -7 12 0 b 12 7 7 12 0 12 b -7 12 -12 7 -12 0 b -12 -7 -7 -12 0 -12"
+                   + r"{\p0}")
+        out.append(f"Dialogue: 8,{_ts(a)},{_ts(b)},Label,,0,0,0,,"
+                   + "{" + rf"\an4\pos({x + 52},{y + 38})\fs50\i0\bord0\shad0\fsp2\fad(80,80)" + "}"
+                   + text)
+    return out
+
+
 def build_ass(style: Style, words: list[dict], clip_len: float, hook_text: str = "",
               width: int = config.OUT_W, height: int = config.OUT_H, *, seed: int = 0,
               labels: list[dict] | None = None,
-              chat: dict | None = None) -> tuple[str, list[dict]]:
+              chat: dict | None = None, quotes: list[dict] | None = None,
+              tags: list[dict] | None = None) -> tuple[str, list[dict]]:
     """ASS subtitle text + colour-emoji overlays [{png, start, end, x, y, size}].
     `labels`: editor's text labels [{text, start, end}]; `chat`: a chat-replay card
     {start, end, msgs: [(author, text)]}; `seed` varies colours/effects between clips."""
@@ -266,6 +336,10 @@ def build_ass(style: Style, words: list[dict], clip_len: float, hook_text: str =
         lines += label_events(labels, width, height, seed)
     if chat and chat.get("msgs"):
         lines += chat_events(chat, width, height)
+    if quotes:
+        lines += quote_events(quotes, width, height)
+    if tags:
+        lines += tag_events(tags, width, height)
     for ci, chunk in enumerate(chunks):
         raw = [w["w"] for w in chunk]
         if style.censor:

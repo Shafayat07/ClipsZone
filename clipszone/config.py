@@ -10,6 +10,9 @@ JOBS_DIR = DATA_DIR / "jobs"
 ASSETS_DIR = ROOT / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
 SFX_DIR = ASSETS_DIR / "sfx"
+# Your own sound effects (vine boom, bruh, rewind...): sfx/boom.mp3, sfx/whoosh.wav, sfx/rewind.mp3,
+# sfx/pop.wav replace the built-in synthesised ones.
+USER_SFX_DIR = pathlib.Path(os.environ.get("CLIPSZONE_SFX", ROOT / "sfx"))
 MUSIC_DIR = pathlib.Path(os.environ.get("CLIPSZONE_MUSIC", ROOT / "music"))
 WEB_DIR = ROOT / "web"
 STYLE_PROFILE = ROOT / "research" / "style_profile.json"

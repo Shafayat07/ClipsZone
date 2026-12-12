@@ -22,6 +22,7 @@ from .reframe import face_hint, plan as reframe_plan, probe, video_span
 from .render import render_clip, thumbnail
 from .scoring import Candidate, fuse, hook_first, pick_clips
 from . import beatedit
+from . import fx as fx_lib
 from . import story as story_lib
 from . import textkit as tk
 from . import voiceover as vo_lib
@@ -391,6 +392,22 @@ def _run(job: dict, rep: Reporter) -> None:
     for c in cands:
         judge.write_text(c, words, info, job["video"].get("title", ""), job["video"].get("url", ""),
                          used_hooks, style)
+    # Viewers' own words about each moment: timestamped comments become stickers, and the
+    # best short one replaces the template hook. Plain clips get the chat card too.
+    comments = (info or {}).get("comments") or []
+    for i, c in enumerate(cands):
+        lo, hi = span_of(c)
+        if style.quotes and comments:
+            c.quotes = fx_lib.quotes(comments, lo, hi) or None
+            h = fx_lib.hook_from_quotes(c.quotes or [])
+            if h and h.lower() not in used_hooks:
+                c.hook = h
+                used_hooks.add(h.lower())
+                rep(f"Clip {i + 1}: hook from a viewer comment: \"{h}\"")
+        if chat_msgs and not c.story and (style.story or style.impact):
+            card = story_lib.chat_card(chat_msgs, c.start, c.end, c.peak)
+            if card and c.start - 1 <= card["cause"] <= c.end - 2:
+                c.chat = card
 
     # Checkpoint: a failed render (or a crash) resumes from here, without re-analysing.
     pad = SECTION_PAD + 3
@@ -593,14 +610,79 @@ def jump_cut_ranges(rel_words: list[dict], dur: float, quiet: np.ndarray | None,
     return keep[:60] if keep else [(0.0, dur)]
 
 
-def map_time(t: float, keep: list[tuple[float, float]]) -> float | None:
-    """Clip-relative source time -> output time after jump cuts (None if cut out)."""
+def map_time(t: float, keep: list[tuple]) -> float | None:
+    """Clip-relative source time -> output time after jump cuts / freezes / slow motion
+    (None if cut out). The first time the moment plays counts, not a replay."""
     acc = 0.0
-    for a, b in keep:
-        if a <= t <= b:
-            return acc + t - a
-        acc += b - a
+    for k in keep:
+        a, b = k[0], k[1]
+        sp = k[2] if len(k) > 2 else 1.0
+        if sp and a <= t <= b:
+            return acc + (t - a) / sp
+        acc += (b - a) / sp if sp else (b - a)
     return None
+
+
+def edit_layer(c: Candidate, keep: list[tuple], style, out_cap: float, skip_first: bool,
+               rel0: float) -> tuple[list[tuple], dict]:
+    """The funny/hype layer on top of a cut (see fx.py): freeze + replay on the peak,
+    REPLAY badge, rewind / pop sounds, viewer comment stickers, chat card.
+    `rel0` is the source time of clip-relative 0. Returns the new keep and render extras."""
+    extra: dict = {"holds": [], "sfx": [], "tags": [], "quotes": [], "chat": None, "labels": [],
+                   "impact": None}
+    if style.impact:
+        keep2, info = fx_lib.add_impact(keep, c.peak - rel0, replay=style.replay,
+                                        skip_first=skip_first)
+        if info:
+            keep = keep2
+            imp = info["impact"]
+            extra["impact"] = imp
+            extra["holds"].append((imp - 0.05, imp + fx_lib.FREEZE + 0.05, 0.22))
+            if "replay" in info:
+                r0, r1 = info["replay"]
+                extra["holds"].append((r0, r1, 0.14))
+                extra["tags"].append({"text": "Replay", "start": r0, "end": r1})
+                extra["sfx"].append((max(0.0, r0 - 0.15), "rewind"))
+    out_dur = sum((k[1] - k[0]) / (k[2] if len(k) > 2 and k[2] else 1.0) for k in keep)
+    if out_cap and out_dur > out_cap:
+        keep = fx_lib.trim_to(keep, out_cap)
+        out_dur = out_cap
+    # the big moment and its replay stay clear: cards and stickers go around them
+    busy: list[tuple[float, float]] = [(h[0] - 0.6, h[1] + 0.8) for h in extra["holds"]]
+    card = c.chat or (c.story or {}).get("chat")
+    if card:
+        at = map_time(card["cause"] - rel0, keep)
+        if at is not None:
+            at = min(max(0.5, at), max(0.5, out_dur - 2.5))
+            for a, b in sorted(busy):
+                if at < b and a < at + 2.2:
+                    at = b
+            if at > out_dur - 2.3:
+                at = None
+        if at is not None:
+            end = at + 2.2
+            extra["chat"] = {"start": at, "end": end, "msgs": [tuple(m) for m in card["msgs"]]}
+            if card.get("label"):
+                extra["labels"].append({"text": card["label"], "start": at + 0.25, "end": end,
+                                        "y": 0.62})
+            if style.censor:
+                extra["chat"]["msgs"] = [(a, " ".join(tk.censor(x) for x in m.split()))
+                                         for a, m in extra["chat"]["msgs"]]
+            busy.append((at, end))
+    for q in c.quotes or []:
+        at = map_time(max(q["t"], rel0) - rel0, keep)
+        if at is None:
+            continue
+        at = min(max(0.8, at + 0.5), max(0.8, out_dur - 3.2))
+        if any(at < b + 0.2 and a < at + 3.0 for a, b in busy):
+            alt = max((b for a, b in busy), default=at) + 0.3
+            if alt > out_dur - 3.0:
+                continue
+            at = alt
+        extra["quotes"].append({**q, "start": at, "end": at + 3.0})
+        extra["sfx"].append((at, "pop"))
+        busy.append((at, at + 3.0))
+    return keep, extra
 
 
 def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
@@ -640,7 +722,13 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
         context = [(a, min(b, ta)) for a, b in keep if a < ta - 0.05]
         keep = [(ta, tb)] + context
         teaser_len = tb - ta
-    out_dur = sum(b - a for a, b in keep)
+    n_jump = len(keep) - 1 - (1 if c.teaser else 0)
+    keep, extra = edit_layer(c, keep, style, style.hard_cap or (style.max_len + 6), False, c.start)
+    out_dur = sum((k[1] - k[0]) / (k[2] if len(k) > 2 and k[2] else 1.0) for k in keep)
+    if not rel and style.captions:
+        warns = job.setdefault("warnings", [])
+        warns.append(f"Clip {index + 1}: no speech found in this moment, so it has no captions "
+                     "(check the log for a Whisper error)")
     mapped = []
     for w in rel:
         s, e = map_time(w["s"], keep), map_time(min(w["e"], dur), keep)
@@ -664,11 +752,16 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     if c.teaser:                                  # the impact is the opening frame
         boom = min(0.3, teaser_len / 2)
         punches = [boom] + punches[:1]
+    if extra["impact"] is not None:               # the freeze is the big hit
+        boom = extra["impact"]
+        punches = [boom] + [p for p in punches if abs(p - boom) > 3][:1]
 
     stem = f"clip_{index + 1:02d}"
     ass_path, overlays = None, []
-    if (mapped and style.captions) or c.hook:
-        ass_text, overlays = build_ass(style, mapped if style.captions else [], out_dur, c.hook)
+    if (mapped and style.captions) or c.hook or extra["quotes"] or extra["chat"] or extra["tags"]:
+        ass_text, overlays = build_ass(style, mapped if style.captions else [], out_dur, c.hook,
+                                       seed=index, labels=extra["labels"], chat=extra["chat"],
+                                       quotes=extra["quotes"], tags=extra["tags"])
         ass_path = d / f"{stem}.ass"
         ass_path.write_text(ass_text, encoding="utf-8")
     bleeps = bleep_ranges(mapped) if style.censor else []
@@ -678,7 +771,8 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     vo_info, vo_parts = make_voiceover(job, c, style, d, stem, out_dur, teaser_len, payoff_at)
     render_clip(src, out, ls, le, rplan, style, ass_path, punches, boom,
                 keep=keep, overlays=overlays, bleeps=bleeps,
-                music=track.path if track else None, voiceover=vo_parts)
+                music=track.path if track else None, voiceover=vo_parts,
+                holds=extra["holds"], sfx_events=extra["sfx"])
     thumbnail(out, (boom or out_dur / 2), d / f"{stem}.jpg")
 
     # exports: subtitles + upload text
@@ -689,8 +783,10 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     clip.update({"index": index + 1, "file": out.name, "thumb": f"{stem}.jpg",
                  "srt": f"{stem}.srt", "txt": f"{stem}.txt", "layout": rplan.layout, "layout_note": rplan.note,
                  "style": style.key, "out_length": round(out_dur, 2),
-                 "jump_cuts": len(keep) - 1 - (1 if c.teaser else 0),
+                 "jump_cuts": n_jump,
                  "hook_first": bool(c.teaser),
+                 "edit_fx": {"impact": extra["impact"], "replay": bool(extra["tags"]),
+                             "quotes": len(extra["quotes"]), "chat_card": bool(extra["chat"])},
                  "music": track.to_dict() if track else None,
                  "voiceover": vo_info,
                  "transcript": " ".join(w["w"] for w in rel)[:1200],
@@ -714,11 +810,9 @@ def render_story(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     s0, s1 = segs[0][0], segs[-1][1]
     ls, span = s0 - offset, s1 - s0
     keep = [(a - s0, b - s0) for a, b in segs]
-    out_dur = sum(b - a for a, b in keep)
-    cuts, acc = [], 0.0
-    for a, b in keep[:-1]:
-        acc += b - a
-        cuts.append(round(acc, 3))
+    keep, extra = edit_layer(c, keep, style, style.max_len + 6, False, s0)
+    out_dur = sum((k[1] - k[0]) / (k[2] if len(k) > 2 and k[2] else 1.0) for k in keep)
+    cuts = [round(t, 3) for t in (map_time(a - s0, keep) for a, _ in segs[1:]) if t is not None]
     rel = [{"w": w["w"], "s": w["s"] - s0, "e": w["e"] - s0}
            for w in words if any(a <= w["s"] < b - 0.05 for a, b in segs)]
     mapped = []
@@ -736,33 +830,19 @@ def render_story(job: dict, src: pathlib.Path, offset: float, c: Candidate,
         if rplan.note not in warns:
             warns.append(rplan.note)
 
-    boom = map_time(c.peak - s0, keep)
+    boom = extra["impact"] if extra["impact"] is not None else map_time(c.peak - s0, keep)
     if boom is None or boom < 0.8 or boom > out_dur - 0.8:
         core_a = map_time(max(c.start, s0) - s0, keep)
         boom = min(out_dur - 1.0, (core_a or out_dur / 2) + 2.0)
     punches = [boom]
-    jumps = [segs[k + 1][0] - segs[k][1] for k in range(len(segs) - 1)]
+    jumps = [segs[k + 1][0] - segs[k][1] for k in range(len(segs) - 1)][:len(cuts)]
     trans = story_lib.transitions(cuts, seed=index, jumps=jumps) if style.transitions else []
     trans = [(t, k) for t, k in trans if abs(t - boom) > 0.4]
 
-    chat, labels = None, []
-    card = c.story.get("chat")
-    if card:
-        at = map_time(card["cause"] - s0, keep)
-        if at is None:          # the reaction's cause was cut: show the card at the next moment
-            at = next((map_time(a - s0, keep) for a, b in segs if a >= card["cause"]), None)
-        if at is not None:
-            at = min(max(0.5, at), max(0.5, out_dur - story_lib.CHAT_CARD - 0.3))
-            chat = {"start": at, "end": at + story_lib.CHAT_CARD,
-                    "msgs": [tuple(m) for m in card["msgs"]]}
-            if card.get("label"):
-                labels.append({"text": card["label"], "start": at + 0.25,
-                               "end": at + story_lib.CHAT_CARD, "y": 0.62})
-            if style.censor:
-                chat["msgs"] = [(a, " ".join(tk.censor(x) for x in m.split())) for a, m in chat["msgs"]]
-
+    chat, labels = extra["chat"], extra["labels"]
     ass_text, overlays = build_ass(style, mapped if style.captions else [], out_dur, c.hook,
-                                   seed=index, labels=labels, chat=chat)
+                                   seed=index, labels=labels, chat=chat, quotes=extra["quotes"],
+                                   tags=extra["tags"])
     ass_path = d / f"{stem}.ass"
     ass_path.write_text(ass_text, encoding="utf-8")
     bleeps = bleep_ranges(mapped) if style.censor else []
@@ -770,7 +850,8 @@ def render_story(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     track = music_lib.pick(style.music_mood, music_seed(job), index)
     render_clip(src, out, ls, ls + span, rplan, style, ass_path, punches, boom,
                 keep=keep, overlays=overlays, bleeps=bleeps,
-                music=track.path if track else None, transitions=trans)
+                music=track.path if track else None, transitions=trans,
+                holds=extra["holds"], sfx_events=extra["sfx"])
     thumbnail(out, boom, d / f"{stem}.jpg")
     (d / f"{stem}.srt").write_text(build_srt(mapped, censor=style.censor), encoding="utf-8")
     (d / f"{stem}.txt").write_text(upload_text(c, track), encoding="utf-8")
