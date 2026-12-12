@@ -80,7 +80,9 @@ is available, but only if you choose it.
 
 ## Quick start
 
-Requires Python 3.10+ and **ffmpeg** (with libass, which standard builds include).
+Requires Python 3.10+, **ffmpeg** (with libass, which standard builds include) and **Deno**
+(`winget install DenoLand.Deno` / `brew install deno`). YouTube now hides its video links behind a
+JavaScript puzzle; yt-dlp solves it with Deno. Without it some downloads fail with HTTP 403.
 
 ```bash
 python -m venv .venv
