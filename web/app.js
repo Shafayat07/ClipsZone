@@ -148,7 +148,15 @@ async function showJob(id, quiet) {
   $('#jv-title').textContent = j.video?.title || id;
   $('#jv-meta').innerHTML = `${esc(j.video?.channel || '')} · ${fmtDur(j.video?.duration)} · style <b>${esc(j.style_used || j.options.style)}</b>
      · judge <b>${esc(j.judge || '-')}</b>
-     · signals: ${(j.signals || []).map(esc).join(', ') || '—'} · ${esc(j.error || j.message)}`;
+     · signals: ${(j.signals || []).map(esc).join(', ') || '—'} · ${esc(j.error || j.message)}`
+     + (j.status === 'error' ? ` <button class="primary small" id="jv-resume" title="Reuses downloads, analysis and finished clips">Resume</button>` : '')
+     + ((j.warnings || []).length ? `<div class="warn">${j.warnings.map(esc).join('<br>')}</div>` : '');
+  const rb = $('#jv-resume');
+  if (rb) rb.onclick = async () => {
+    rb.disabled = true;
+    try { await api(`/api/jobs/${id}/resume`, {method: 'POST'}); refreshJobs(); showJob(id, true); }
+    catch (err) { alert(err.message); rb.disabled = false; }
+  };
   drawCurve(j);
   if (quiet && sig === lastRendered) return;
   lastRendered = sig;

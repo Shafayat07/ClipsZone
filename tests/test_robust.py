@@ -100,3 +100,41 @@ def test_captions_skip_screening_and_finalists_use_main_model(tmp_path, monkeypa
                             {"style": "streamer", "n_clips": 1, "judge": "local"})
     assert pipeline.run_job(job2)["status"] == "done"
     assert len(calls) == n                                      # second run: all cached
+
+
+def test_failed_job_resumes_without_redoing_work(tmp_path, monkeypatch):
+    import subprocess
+    from clipszone import pipeline
+    from clipszone.signals import audio as audio_sig
+    monkeypatch.setattr(config, "JOBS_DIR", tmp_path / "jobs")
+    monkeypatch.setattr(config, "WHISPER_MODEL", "off")
+    (tmp_path / "jobs").mkdir()
+    src = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=150",
+                    "-f", "lavfi", "-i", "sine=f=300:d=150", "-filter_complex",
+                    "[1:a]volume='0.05+0.9*between(t,40,43)+0.9*between(t,110,113)':eval=frame[a]",
+                    "-map", "0:v", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast",
+                    "-crf", "40", str(src)], check=True)
+    analysed = []
+    real_analyse = audio_sig.analyse_file
+    monkeypatch.setattr(audio_sig, "analyse_file", lambda p: analysed.append(1) or real_analyse(p))
+    real_render = pipeline.render_candidate
+
+    def crash_on_second(job, s, off, c, words, curve, sil, index, style):
+        if index == 1:
+            raise RuntimeError("disk full")
+        return real_render(job, s, off, c, words, curve, sil, index, style)
+    monkeypatch.setattr(pipeline, "render_candidate", crash_on_second)
+    job = pipeline.run_job(pipeline.new_job({"type": "file", "path": str(src), "name": "v"},
+                                            {"style": "streamer", "n_clips": 2, "judge": "local"}))
+    assert job["status"] == "error" and len(job["clips"]) == 1
+    first = pipeline.job_dir(job["id"]) / job["clips"][0]["file"]
+    mtime = first.stat().st_mtime_ns
+
+    monkeypatch.setattr(pipeline, "render_candidate", real_render)
+    job = pipeline.resume_job(pipeline.load_job(job["id"]))
+    assert job["status"] == "done", job.get("error")
+    assert len(job["clips"]) == 2 and job["resumes"] == 1
+    assert analysed == [1]                                     # audio analysed once
+    assert first.stat().st_mtime_ns == mtime                    # finished clip kept as is
+    assert any("Resuming" in e["msg"] for e in job["log"])

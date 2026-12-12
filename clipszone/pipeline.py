@@ -144,19 +144,31 @@ def _run(job: dict, rep: Reporter) -> None:
     # 1. Source ---------------------------------------------------------------
     if src["type"] == "youtube":
         url = src["url"]
-        rep("Reading video info, heatmap and comments", 0.02)
-        try:
-            info = youtube.fetch_info(url, with_comments=True)
-        except Exception as e:  # noqa: BLE001
-            rep(f"Comments unavailable ({e}); continuing", level="warn")
-            info = youtube.fetch_info(url, with_comments=False)
+        info_p = d / "info.json"
+        if info_p.exists():
+            info = json.loads(info_p.read_text(encoding="utf-8"))
+            rep("Resuming: video info from the last run", 0.02)
+        else:
+            rep("Reading video info, heatmap and comments", 0.02)
+            try:
+                info = youtube.fetch_info(url, with_comments=True)
+            except Exception as e:  # noqa: BLE001
+                rep(f"Comments unavailable ({e}); continuing", level="warn")
+                info = youtube.fetch_info(url, with_comments=False)
+            youtube.save_json(info, info_p)
         job["video"] = {"title": info.get("title", ""), "channel": info.get("channel", ""),
                         "duration": info.get("duration"), "id": info.get("id"),
                         "views": info.get("view_count"), "was_live": info.get("was_live"),
                         "url": url}
         save_job(job)
         smart = (info.get("duration") or 0) > SMART_DOWNLOAD_MIN
-        if smart:
+        have = _finished(d, "audio" if smart else "source")
+        if have:
+            rep(f"Resuming: using the {'audio' if smart else 'video'} downloaded last run", 0.05)
+            media = have
+            if not smart:
+                video = have
+        elif smart:
             rep("Long video: downloading audio first (video only for the chosen clips)", 0.05)
             media = youtube.download_audio(url, d, progress=lambda m: rep(m, level="debug"))
         else:
@@ -164,11 +176,12 @@ def _run(job: dict, rep: Reporter) -> None:
             video = media = youtube.download_video(url, d, progress=lambda m: rep(m, level="debug"))
         if info.get("was_live") or info.get("live_status") == "was_live":
             rep("Downloading live chat replay", 0.22)
-            chat_path = youtube.download_live_chat(url, d)
+            chat_path = next(iter(d.glob("chat*.live_chat.json")), None) or youtube.download_live_chat(url, d)
             if chat_path:
                 chat_msgs = chat_sig.parse_live_chat(chat_path)
                 rep(f"Chat replay: {len(chat_msgs)} messages")
-        cap = youtube.download_auto_captions(url, d, lang=(language or "en"))
+        cap = next(iter(sorted(d.glob("captions*.json3"))), None) or \
+            youtube.download_auto_captions(url, d, lang=(language or "en"))
         if cap:
             words = youtube.parse_json3_words(cap)
             rep(f"YouTube captions: {len(words)} words")
@@ -181,9 +194,30 @@ def _run(job: dict, rep: Reporter) -> None:
     job["video"]["duration"] = duration
     n = int(duration)
 
+    profile = profiles.get(opts.get("profile"))
+    plan_p = d / "plan.json"
+    if plan_p.exists() and (d / "curve.npy").exists() and (d / "silence.npy").exists():
+        plan = json.loads(plan_p.read_text(encoding="utf-8"))
+        if plan.get("options") == opts:
+            rep("Resuming: moments were already picked; rendering the clips that are missing", 0.7)
+            style = get_style(plan["style_key"], style_overrides(opts), profile)
+            pick_lengths(style, opts)
+            job["style_used"] = plan["style_key"]
+            if profile is not None:
+                job["profile"] = profile.key
+            cands = [Candidate(**{k: v for k, v in c.items() if k != "length"}) for c in plan["cands"]]
+            _render_all(job, rep, d, src, video, plan["duration"], cands, plan["words"],
+                        np.load(d / "curve.npy"), np.load(d / "silence.npy"), style)
+            return
+
     # 2. Audio ----------------------------------------------------------------
-    rep("Analysing audio energy (screams, laughter, hype)", 0.28)
-    af = audio_sig.analyse_file(media)
+    af_p = d / "audio.npz"
+    if af_p.exists():
+        af = dict(np.load(af_p))
+    else:
+        rep("Analysing audio energy (screams, laughter, hype)", 0.28)
+        af = audio_sig.analyse_file(media)
+        np.savez(af_p, **{k: np.asarray(v) for k, v in af.items()})
     n = max(n, len(af["excite"]))
     np.save(d / "silence.npy", af["silence"])
 
@@ -208,7 +242,6 @@ def _run(job: dict, rep: Reporter) -> None:
             rep(f"Whisper unavailable ({type(e).__name__}): captions limited", level="warn")
 
     # 4. Style (auto-detect from what the video is) -----------------------------
-    profile = profiles.get(opts.get("profile"))
     style_key = opts.get("style", "auto")
     if style_key == "auto" and profile is not None and profile.style != "auto":
         style_key = profile.style
@@ -230,15 +263,7 @@ def _run(job: dict, rep: Reporter) -> None:
     no_music = music_lib.missing_warning(style.music_mood)
     if no_music:
         rep(no_music, level="warn")
-    min_len = float(opts.get("min_len") or style.min_len)
-    max_len = float(opts.get("max_len") or style.max_len)
-    if style.hard_cap:
-        max_len = min(max_len, style.hard_cap)
-        min_len = min(min_len, max_len)
-    if style.beat_edit:
-        # The output length comes from the beat plan; pick a longer scene to cut it from.
-        style.min_len, style.max_len = min_len, max_len
-        min_len, max_len = style.src_min, style.src_max
+    min_len, max_len = pick_lengths(style, opts)
 
     # 5. Fuse signals -----------------------------------------------------------
     rep("Finding the most engaging moments", 0.45)
@@ -324,21 +349,81 @@ def _run(job: dict, rep: Reporter) -> None:
         judge.write_text(c, words, info, job["video"].get("title", ""), job["video"].get("url", ""),
                          used_hooks, style)
 
+    # Checkpoint: a failed render (or a crash) resumes from here, without re-analysing.
+    pad = SECTION_PAD + 3
+    keep_words = [w for w in words if any(c.start - pad <= w["s"] <= c.end + pad for c in cands)]
+    tmp = plan_p.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"options": opts, "style_key": style_key, "duration": duration,
+                               "cands": [c.to_dict() for c in cands], "words": keep_words},
+                              ensure_ascii=False, default=float), encoding="utf-8")
+    tmp.replace(plan_p)
+
     # 8. Render ----------------------------------------------------------------
+    _render_all(job, rep, d, src, video, duration, cands, words, curve, af["silence"], style)
+
+
+def _finished(d: pathlib.Path, stem: str) -> pathlib.Path | None:
+    """A complete earlier download (source.* / audio.*) in the job folder, if any."""
+    files = [f for f in d.glob(stem + ".*")
+             if f.suffix not in (".part", ".ytdl", ".json", ".tmp") and ".part" not in f.name
+             and f.stat().st_size > 0]
+    return max(files, key=lambda f: f.stat().st_size) if files else None
+
+
+def pick_lengths(style, opts: dict) -> tuple[float, float]:
+    """Clip length range to look for. Beat edits get their output length from the beat plan,
+    so they pick a longer stretch of the scene (src_min..src_max) to cut it from."""
+    min_len = float(opts.get("min_len") or style.min_len)
+    max_len = float(opts.get("max_len") or style.max_len)
+    if style.hard_cap:
+        max_len = min(max_len, style.hard_cap)
+        min_len = min(min_len, max_len)
+    if style.beat_edit:
+        style.min_len, style.max_len = min_len, max_len
+        return style.src_min, style.src_max
+    return min_len, max_len
+
+
+def _render_all(job: dict, rep: "Reporter", d: pathlib.Path, src: dict, video, duration: float,
+                cands: list, words: list[dict], curve, silence, style) -> None:
+    """Render every candidate. Clips already rendered by an earlier (failed) run of this job
+    are kept as they are, so a resumed job only renders what is missing."""
+    done = {c["index"]: c for c in job.get("clips", []) if (d / c["file"]).exists()}
     job["clips"] = []
     for i, c in enumerate(cands):
+        if i + 1 in done:
+            job["clips"].append(done[i + 1])
+            continue
         rep(f"Rendering clip {i + 1}/{len(cands)} ({style.name})", 0.72 + 0.27 * i / len(cands))
         if video is not None:
             clip_src, offset = video, 0.0
         else:
-            rep(f"Downloading clip {i + 1} video section", level="debug")
             a, b = max(0.0, c.start - SECTION_PAD), min(duration, c.end + SECTION_PAD)
-            clip_src = youtube.download_section(src["url"], d / f"section_{i + 1:02d}.mp4", a, b)
+            sec = d / f"section_{i + 1:02d}.mp4"
+            prev = sec if sec.exists() else d / f"section_{i + 1:02d}.short.mp4"
+            if prev.exists() and prev.stat().st_size > 0 and job.get("resumes"):
+                clip_src = prev
+            else:
+                rep(f"Downloading clip {i + 1} video section", level="debug")
+                clip_src = youtube.download_section(src["url"], sec, a, b)
             offset = a
         win = [w for w in words if c.start - SECTION_PAD <= w["s"] <= c.end + SECTION_PAD]
-        clip = render_candidate(job, clip_src, offset, c, win, curve, af["silence"], i, style)
+        clip = render_candidate(job, clip_src, offset, c, win, curve, silence, i, style)
         job["clips"].append(clip)
         save_job(job)
+
+
+def resume_job(job: dict) -> dict:
+    """Run a failed or interrupted job again, reusing everything it already finished:
+    video info, downloads, audio analysis, transcripts (cache), the picked moments and the
+    clips that were rendered."""
+    if job.get("status") == "done":
+        return job
+    job["resumes"] = job.get("resumes", 0) + 1
+    job["error"] = None
+    job["status"] = "queued"
+    save_job(job)
+    return run_job(job)
 
 
 def _splice(words: list[dict], fresh: list[dict], a: float, b: float) -> list[dict]:

@@ -160,6 +160,23 @@ def jobs():
             for j in pipeline.list_jobs()]
 
 
+@app.post("/api/jobs/{job_id}/resume")
+def resume(job_id: str):
+    """Re-run a failed job, reusing its downloads, analysis, transcripts and finished clips."""
+    j = pipeline.load_job(job_id)
+    if not j:
+        raise HTTPException(404, "Job not found")
+    if j["status"] in ("queued", "running"):
+        raise HTTPException(400, "Job is still running")
+    if j["status"] == "done":
+        return j
+    j["status"] = "queued"
+    j["message"] = "Resuming"
+    pipeline.save_job(j)
+    executor.submit(pipeline.resume_job, j)
+    return j
+
+
 @app.get("/api/jobs/{job_id}")
 def job(job_id: str):
     j = pipeline.load_job(job_id)

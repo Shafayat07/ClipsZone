@@ -29,7 +29,9 @@ def _is_channel(s: str) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="ClipsZone - make Shorts from a channel, video or file")
-    ap.add_argument("source", help="YouTube channel / video URL, @handle, or a local video file")
+    ap.add_argument("source", nargs="?", help="YouTube channel / video URL, @handle, or a local video file")
+    ap.add_argument("--resume", metavar="JOB_ID", default=None,
+                    help="re-run a failed job, reusing its downloads, analysis and finished clips")
     ap.add_argument("--style", default="auto", choices=["auto", *STYLES])
     ap.add_argument("--profile", default=None, choices=sorted(profiles.load_all()) or None,
                     help="channel profile from profiles/*.json (e.g. shafayat, gtaplay)")
@@ -58,6 +60,16 @@ def main(argv: list[str] | None = None) -> int:
             "music": "" if a.music == "none" else a.music, "min_len": a.min_len,
             "max_len": a.max_len, "profile": a.profile}
 
+    if a.resume:
+        job = pipeline.load_job(a.resume)
+        if job is None:
+            print(f"No job {a.resume} in {pipeline.config.JOBS_DIR}")
+            return 1
+        print(f"Resuming {a.resume} ({job.get('status')}: {job.get('error') or job.get('message')})")
+        return 0 if _report(pipeline.resume_job(job), a) else 1
+    if not a.source:
+        ap.error("give a source (channel, video URL or file) or --resume JOB_ID")
+
     sources: list[dict] = []
     path = pathlib.Path(a.source)
     if path.exists():
@@ -80,27 +92,34 @@ def main(argv: list[str] | None = None) -> int:
     failed = 0
     for src in sources:
         job = pipeline.run_job(pipeline.new_job(src, dict(opts)))
-        for w in job.get("warnings", []):
-            print(f"\n!!! WARNING: {w}\n")
-        if job["status"] != "done":
-            print(f"FAILED: {job['error']}")
+        if not _report(job, a):
             failed += 1
-            continue
-        title = re.sub(r'[<>:"/\\|?*]+', "", job["video"].get("title") or job["id"])[:60].strip()
-        dest = a.out / (title or job["id"])
-        dest.mkdir(parents=True, exist_ok=True)
-        jd = pipeline.job_dir(job["id"])
-        for c in job["clips"]:
-            name = re.sub(r'[<>:"/\\|?*]+', "", c["title"])[:60].strip() or f"clip_{c['index']}"
-            base = f"{c['index']:02d} - {name}"
-            for key, ext in (("file", ".mp4"), ("srt", ".srt"), ("txt", ".txt")):
-                if c.get(key) and (jd / c[key]).exists():
-                    shutil.copy2(jd / c[key], dest / (base + ext))
-            m = c.get("music")
-            print(f"  [{c['score']:5.1f}] {c['out_length']:5.1f}s  {c['title']}"
-                  + (f"   [music: {m['name']}]" if m else ""))
-        print(f"Saved {len(job['clips'])} Shorts to {dest.resolve()}\n")
     return 1 if failed == len(sources) else 0
+
+
+def _report(job: dict, a) -> bool:
+    for w in job.get("warnings", []):
+        print(f"\n!!! WARNING: {w}\n")
+    if job["status"] != "done":
+        print(f"FAILED: {job['error']}")
+        print(f"Fix the problem, then continue where it stopped with:  "
+              f"python -m clipszone.cli --resume {job['id']}")
+        return False
+    title = re.sub(r'[<>:"/\\|?*]+', "", job["video"].get("title") or job["id"])[:60].strip()
+    dest = a.out / (title or job["id"])
+    dest.mkdir(parents=True, exist_ok=True)
+    jd = pipeline.job_dir(job["id"])
+    for c in job["clips"]:
+        name = re.sub(r'[<>:"/\\|?*]+', "", c["title"])[:60].strip() or f"clip_{c['index']}"
+        base = f"{c['index']:02d} - {name}"
+        for key, ext in (("file", ".mp4"), ("srt", ".srt"), ("txt", ".txt")):
+            if c.get(key) and (jd / c[key]).exists():
+                shutil.copy2(jd / c[key], dest / (base + ext))
+        m = c.get("music")
+        print(f"  [{c['score']:5.1f}] {c['out_length']:5.1f}s  {c['title']}"
+              + (f"   [music: {m['name']}]" if m else ""))
+    print(f"Saved {len(job['clips'])} Shorts to {dest.resolve()}\n")
+    return True
 
 
 if __name__ == "__main__":
