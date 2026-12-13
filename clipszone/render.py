@@ -245,7 +245,8 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
                 transitions: list[tuple[float, str]] | None = None,
                 holds: list[tuple[float, float, float]] | None = None,
                 sfx_events: list[tuple[float, str]] | None = None,
-                music_cues: list[dict] | None = None) -> pathlib.Path:
+                music_cues: list[dict] | None = None,
+                marks: list[dict] | None = None) -> pathlib.Path:
     """start/end are times in `src`. `keep` are clip-relative ranges to keep, in output order:
     (a, b) or (a, b, speed) - speed 0.5 is slow motion, speed 0 freezes frame a for b - a s;
     punch/boom/overlay/bleep times are in OUTPUT time (after jump cuts). `music` is the bed
@@ -253,7 +254,9 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     `voiceover`: [{"wav": path, "at": output seconds, "dur": seconds}]; the clip audio and
     music are ducked by style.vo_duck_db while it speaks. `music_cues`: short music
     stings [{"path", "at", "dur", "db"}] (output seconds) that play on part of the clip
-    only, e.g. goofy music after a funny moment (see humor.py)."""
+    only, e.g. goofy music after a funny moment (see humor.py). `marks`: overlays like
+    `overlays`, but drawn into the picture before the zooms and shake, so a circle around
+    something stays on it while the frame punches in (annotate.py)."""
     W, H, FPS = config.OUT_W, config.OUT_H, output_fps(style, src)
     span = end - start
     segs = [(max(0.0, k[0]), min(span, k[1]) if (len(k) < 3 or k[2]) else k[1],
@@ -326,6 +329,14 @@ def render_clip(src: pathlib.Path, out: pathlib.Path, start: float, end: float, 
     if lift:
         fc.append(f"[{cur}]{lift}[lit]")
         cur = "lit"
+
+    for k, mk in enumerate(marks or []):
+        inputs += ["-loop", "1", "-t", f"{dur:.3f}", "-i", mk["png"]]
+        fc.append(f"[{idx}:v]scale={mk['size']}:{mk['size']},format=rgba[mk{k}];"
+                  f"[{cur}][mk{k}]overlay={mk['x']}:{mk['y']}:"
+                  f"enable='between(t\\,{mk['start']:.3f}\\,{mk['end']:.3f})'[mkd{k}]")
+        cur = f"mkd{k}"
+        idx += 1
 
     fx = motion_fx(style, punch_times, boom_time, dur, W, H, pulses, flashes, tail_at, transitions,
                    holds)
