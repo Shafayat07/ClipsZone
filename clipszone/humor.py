@@ -75,7 +75,7 @@ def classify(text: str = "", chat: list[str] | None = None, quotes: list[str] | 
     low = (text or "").lower()
     for k, rx in PATTERNS.items():
         scores[k] += 1.0 * len(re.findall(rx, low))
-    for weight, msgs in ((0.6, chat or []), (2.0, quotes or [])):
+    for weight, msgs in ((1.0, chat or []), (2.0, quotes or [])):
         for m in msgs:
             ml = (m or "").lower()
             for k, rx in PATTERNS.items():
@@ -85,7 +85,34 @@ def classify(text: str = "", chat: list[str] | None = None, quotes: list[str] | 
     # "what" alone is cheap; funny/fail win a near tie because they need the comedy cue
     if best == "shock" and max(scores["funny"], scores["fail"]) >= scores["shock"] * 0.7:
         best = "funny" if scores["funny"] >= scores["fail"] else "fail"
+    # laughing at someone's fail ("LMAO", "L", "aura loss") is a fail, not a joke
+    if best == "funny" and scores["fail"] >= max(2.0, scores["funny"] * 0.75):
+        best = "fail"
     return best if scores[best] >= 2 else ""
+
+
+# Hooks that say what kind of moment is coming, the way clippers title the top of a Short.
+# No pronouns: we don't know the streamer's.
+KIND_HOOKS = {
+    "fail": ["{name} took the biggest L 😭", "{name} lost ALL the aura here 💀",
+             "This went SO wrong 😭", "Chat couldn't believe this L 💀"],
+    "funny": ["{name} couldn't stop laughing 😭", "Chat was NOT ready for this 💀",
+              "{name} really said this 😭", "This had chat crying 😂"],
+    "hype": ["{name} actually did it 🔥", "Nobody thought this would work 🥶",
+             "Chat went CRAZY for this 🔥", "{name} is on another level 🐐"],
+    "shock": ["{name} was NOT expecting this 😳", "Nobody saw this coming 😱",
+              "Wait for it... 😳", "Chat froze after this 😳"],
+    "sad": ["This one actually hurts 💔", "{name} wasn't ready for this 😢"],
+}
+
+
+def hook_for(kind: str, name: str, variant: int, used: set[str] | None = None) -> str:
+    """A hook for a `kind` moment, different per clip ("" for an unknown kind)."""
+    opts = [h for h in KIND_HOOKS.get(kind, []) if name or "{name}" not in h]
+    fresh = [h for h in opts if h.format(name=name).lower() not in (used or set())] or opts
+    if not fresh:
+        return ""
+    return fresh[variant % len(fresh)].format(name=name)
 
 
 def plan(kind: str, impact: float | None, out_dur: float, hold: float = 0.0,
