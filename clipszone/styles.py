@@ -67,6 +67,7 @@ class Style:
     push_in: float = 0.05          # slow zoom across the whole clip (0.05 = ends 5% closer)
     flash: bool = False            # white flash on the impact moment
     hook_first: bool = False       # open on the payoff, rewind to the set-up, loop the end
+    hook_mode: str = "loop"        # loop: end where it opened | flash: 2 s flash-forward, full payoff
     voiceover: str = ""            # original voiceover TTS engine: "" off, kokoro, piper, auto
     vo_voice: str = ""             # TTS voice (kokoro: am_adam, af_heart...; piper: speaker id)
     vo_speed: float = 1.1          # TTS speaking speed
@@ -128,6 +129,7 @@ _add(Style(
     sfx_whoosh=True, sfx_boom=True, zoom_punch=True, flash=True, shake=True,
     censor=True, emoji=True, story=True, transitions=True, vignette=True, fade_out=0.5,
     impact=True, replay=True, quotes=True, humor=True, vary=True,
+    hook_first=True, hook_mode="flash",
     min_len=18, max_len=50,
 ))
 

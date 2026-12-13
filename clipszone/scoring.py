@@ -35,6 +35,7 @@ class Candidate:
     story: dict | None = None       # story edit plan (see story.py); start/end = its core
     quotes: list | None = None      # viewers' timestamped comments about this moment (fx.py)
     chat: dict | None = None        # chat-replay card for a plain (non-story) clip
+    hook_src: str = ""              # where the hook came from: template | quote | comment | moment
 
     @property
     def length(self) -> float:
@@ -89,13 +90,16 @@ def _snap(t: float, bounds: list[float], max_shift: float, prefer: str) -> float
 
 
 def hook_first(c: Candidate, words: list[dict], min_len: float, max_len: float,
-               lead: float = 0.3, lo: float = 0.0) -> bool:
+               lead: float = 0.3, lo: float = 0.0, flash: bool = False) -> bool:
     """Re-cut a clip to open on its payoff, then rewind to the set-up.
 
     Output order: [peak - lead, payoff end] then [set-up start, peak - lead]. The set-up
     runs straight into the frame the clip opened on, so when the Short loops the last frame
     flows into the first. Sets c.start/c.end (the source span) and c.teaser. Returns False
-    (and leaves the clip alone) when there isn't enough set-up before the peak."""
+    (and leaves the clip alone) when there isn't enough set-up before the peak.
+
+    flash=True (streamer clips): a 2-second flash-forward of the moment, then the set-up and
+    the moment again in full with the reaction after it, so the payoff isn't cut short."""
     p = c.peak
     a = p - lead
     target_end = p + 1.8
@@ -104,6 +108,19 @@ def hook_first(c: Candidate, words: list[dict], min_len: float, max_len: float,
     b = min(b, c.end + 1.0)
     if b - a < 1.0:
         return False
+    if flash:
+        tb = min(b, a + 2.0)
+        end = max(c.end, p + 3.0)
+        s = c.start
+        if end - s + (tb - a) > max_len:
+            s = end + (tb - a) - max_len
+        starts = [w["s"] for w in words if s <= w["s"] <= s + 1.5]
+        if starts:
+            s = starts[0]
+        if a - s < 2.0:
+            return False
+        c.start, c.end, c.teaser = round(s, 2), round(end, 2), [round(a, 2), round(tb, 2)]
+        return True
     s = c.start
     if b - s > max_len:
         s = b - max_len

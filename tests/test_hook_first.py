@@ -62,5 +62,17 @@ def test_render_out_of_order_ranges(tmp_path):
 
 def test_hook_first_option_reaches_style():
     from clipszone.pipeline import style_overrides
-    s = styles.get_style("streamer", style_overrides({"hook_first": True}))
-    assert s.hook_first and not styles.get_style("streamer").hook_first
+    s = styles.get_style("podcast", style_overrides({"hook_first": True}))
+    assert s.hook_first and not styles.get_style("podcast").hook_first
+    # streamer clips open on the hook by default (flash-forward); the option turns it off
+    assert styles.get_style("streamer").hook_first
+    assert not styles.get_style("streamer", style_overrides({"hook_first": False})).hook_first
+
+
+def test_flash_forward_keeps_the_payoff():
+    c = Candidate(100, 125, 118, 1.0)
+    assert hook_first(c, _words(95, 140), 18, 40, flash=True)
+    a, b = c.teaser
+    assert abs(a - 117.7) < 0.01 and b - a <= 2.0           # 2 s flash of the moment
+    assert c.end >= 121                                    # ...then the moment plays in full
+    assert c.start <= 108                                  # with its set-up before it

@@ -186,6 +186,18 @@ def clean_topic(video_title: str, limit: int = 28) -> str:
     return t if 2 <= len(t) <= limit else ""
 
 
+def short_topic(video_title: str, limit: int = 26) -> str:
+    """What the stream / video is, in a few words, for an on-screen label: the first part
+    of the title before an emoji, "|", " - " or ":" ("irl stream in China")."""
+    parts = re.split(r"[|:()\[\]]| - | – |[\U0001F000-\U0001FAFF\u2600-\u27BF]", video_title or "")
+    head = next((x for x in (re.sub(r"#\w+", "", x).strip(" -,.!") for x in parts) if x), "")
+    head = re.sub(r"\s{2,}", " ", head)
+    while len(head) > limit and " " in head:                   # long titles: first words
+        head = head.rsplit(" ", 1)[0]
+    head = head.strip(" -,.!")
+    return head if len(head.split()) >= 2 and len(head) <= limit else ""
+
+
 def _one_emoji(text: str, emojis: list[str], seed: float) -> str:
     """Exactly one emoji, at the end."""
     return f"{strip_emoji(text).rstrip(' .')} {_pick(emojis, seed, '')}"
@@ -241,6 +253,7 @@ def write_text(c: Candidate, words: list[dict], info: dict | None, video_title: 
             used_hooks.add(quote)
         hook = tpl.format(name=name, quote=quote).strip()
         c.hook = re.sub(r"\s+", " ", hook)[:60]
+        c.hook_src = "quote" if "{quote}" in tpl else "template"
     fmt = getattr(style, "title_format", "pipe")
     emojis = list(getattr(style, "title_emojis", ()) or TITLE_EMOJI.get(c.category, TITLE_EMOJI["other"]))
     if not c.title and fmt in ("sentence", "streamer"):
