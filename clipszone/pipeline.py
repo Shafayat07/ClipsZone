@@ -23,6 +23,7 @@ from .reframe import face_hint, plan as reframe_plan, probe, video_span
 from .render import look_for_mood, render_clip, thumbnail
 from .scoring import Candidate, fuse, hook_first, pick_clips
 from . import beatedit
+from . import annotate
 from . import fx as fx_lib
 from . import humor as humor_lib
 from .emoji import emoji_png
@@ -358,6 +359,10 @@ def _run(job: dict, rep: Reporter) -> None:
                 rep(f"Whisper unavailable ({type(e).__name__}): story edits need speech", level="warn")
         taken: list = []
         for i, c in enumerate(cands):
+            if not speech_ok(words, c.peak - 30, c.peak + 30):
+                rep(f"Clip {i + 1}: the speech here isn't clear (another language or crowd "
+                    "noise), so no story edit: a clip focused on the moment instead", level="warn")
+                continue
             sp = story_lib.plan(c.peak, c.start, c.end, words, curve, chat_msgs, duration,
                                 min_len, max_len, taken) if words else None
             if sp:
@@ -371,6 +376,21 @@ def _run(job: dict, rep: Reporter) -> None:
                     "made a normal clip instead", level="warn")
         n_story = sum(1 for c in cands if c.story)
         rep(f"Story edits: {n_story}/{len(cands)} clips built from several moments")
+
+    # 7a2. The hook point: for a plain clip, the moment chat exploded is the event. Centre
+    #      the clip on it (set-up, the event, the reaction) instead of 30 s of build-up
+    #      with the moment at the very end.
+    if chat_msgs and not style.beat_edit:
+        focused: list[float] = []
+        for i, c in enumerate(cands):
+            if c.story:
+                continue
+            old = c.peak
+            if focus_on_event(c, chat_msgs, curve, duration, min_len, max_len, focused):
+                focused.append(c.peak)
+                if abs(c.peak - old) > 2:
+                    rep(f"Clip {i + 1}: centred on the moment chat exploded "
+                        f"({fmt_time(c.peak)})" + (f": {c.chat['label']}" if c.chat.get("label") else ""))
 
     # 7b. Accurate captions for the clips that will be rendered: the main Whisper model on
     #     just those windows (cached), replacing caption / screening-model words there.
@@ -393,7 +413,8 @@ def _run(job: dict, rep: Reporter) -> None:
                 break
     used_hooks: set[str] = set()
     for c in cands:
-        judge.write_text(c, words, info, job["video"].get("title", ""), job["video"].get("url", ""),
+        lo_, hi_ = span_of(c)
+        judge.write_text(c, words if speech_ok(words, lo_, hi_) else [], info, job["video"].get("title", ""), job["video"].get("url", ""),
                          used_hooks, style)
     # Viewers' own words about each moment: timestamped comments become stickers, and the
     # best short one replaces the template hook. Plain clips get the chat card too.
@@ -405,9 +426,10 @@ def _run(job: dict, rep: Reporter) -> None:
             h = fx_lib.hook_from_quotes(c.quotes or [])
             if h and h.lower() not in used_hooks:
                 c.hook = h
+                c.hook_src = "comment"
                 used_hooks.add(h.lower())
                 rep(f"Clip {i + 1}: hook from a viewer comment: \"{h}\"")
-        if chat_msgs and not c.story and (style.story or style.impact):
+        if chat_msgs and not c.story and not c.chat and (style.story or style.impact):
             card = story_lib.chat_card(chat_msgs, c.start, c.end, c.peak)
             if card and c.start - 1 <= card["cause"] <= c.end - 2:
                 c.chat = card
@@ -494,6 +516,39 @@ def _render_all(job: dict, rep: "Reporter", d: pathlib.Path, src: dict, video, d
         save_job(job)
 
 
+def speech_ok(words: list[dict], a: float, b: float) -> bool:
+    """True when the transcript of [a, b] is real speech (see transcript.reliable). Speech in
+    a language Whisper wasn't set to, or crowd noise, comes out as fragments: those must not
+    become captions, quotes or the clip's mood."""
+    return tr.reliable([w for w in words if a <= w["s"] < b])
+
+
+def fmt_time(t: float) -> str:
+    t = int(t)
+    return f"{t // 3600}:{t % 3600 // 60:02d}:{t % 60:02d}" if t >= 3600 else f"{t // 60}:{t % 60:02d}"
+
+
+def focus_on_event(c: Candidate, chat_msgs: list, curve: np.ndarray, duration: float,
+                   min_len: float, max_len: float, taken: list[float]) -> bool:
+    """Re-centre a clip on the event chat reacted to: its peak becomes the loudest second
+    just before chat exploded, with ~10 s of set-up before and the reaction after."""
+    card = story_lib.chat_card(chat_msgs, max(0.0, c.start - 15), c.end + 10, c.peak)
+    if not card:
+        return False
+    cause = card["cause"]
+    a, b = int(max(0, cause - 3)), int(min(len(curve), cause + 3))
+    p = float(a + int(np.argmax(curve[a:b]))) if b > a else float(cause)
+    if any(abs(p - q) < 8 for q in taken):
+        return False
+    setup = 10.0 if max_len >= 20 else max(5.0, max_len * 0.55)
+    after = min(max(7.0, min_len - setup), max_len - setup)
+    c.start = round(max(0.0, p - setup), 2)
+    c.end = round(min(duration, p + after), 2) if duration else round(p + after, 2)
+    c.peak = round(p, 2)
+    c.chat = card
+    return True
+
+
 def span_of(c: Candidate) -> tuple[float, float]:
     """Source range a clip needs: its story's whole span, or the clip itself."""
     st = getattr(c, "story", None)
@@ -548,7 +603,7 @@ def transcribe_cached(key: str, media: pathlib.Path, start: float, end: float | 
     """tr.transcribe with a per-video cache in config.CACHE_DIR/transcripts, so re-running
     or resuming a job (or clipping the same video again) never transcribes twice."""
     path = config.CACHE_DIR / "transcripts" / (re.sub(r"[^\w.-]", "_", key) + ".json")
-    entry = f"v2|{model}|{start:.2f}|{'' if end is None else f'{end:.2f}'}|{language or ''}"
+    entry = f"v3|{model}|{start:.2f}|{'' if end is None else f'{end:.2f}'}|{language or ''}"
     data = {}
     if path.exists():
         try:
@@ -622,14 +677,15 @@ def jump_cut_ranges(rel_words: list[dict], dur: float, quiet: np.ndarray | None,
     return keep[:60] if keep else [(0.0, dur)]
 
 
-def map_time(t: float, keep: list[tuple]) -> float | None:
+def map_time(t: float, keep: list[tuple], skip_first: bool = False) -> float | None:
     """Clip-relative source time -> output time after jump cuts / freezes / slow motion
-    (None if cut out). The first time the moment plays counts, not a replay."""
+    (None if cut out). The first time the moment plays counts, not a replay.
+    skip_first: ignore the opening range (a flash-forward of a moment that plays again)."""
     acc = 0.0
-    for k in keep:
+    for i, k in enumerate(keep):
         a, b = k[0], k[1]
         sp = k[2] if len(k) > 2 else 1.0
-        if sp and a <= t <= b:
+        if sp and a <= t <= b and not (skip_first and i == 0):
             return acc + (t - a) / sp
         acc += (b - a) / sp if sp else (b - a)
     return None
@@ -663,7 +719,7 @@ def edit_layer(c: Candidate, keep: list[tuple], style, out_cap: float, skip_firs
     busy: list[tuple[float, float]] = [(h[0] - 0.6, h[1] + 0.8) for h in extra["holds"]]
     card = c.chat or (c.story or {}).get("chat")
     if card:
-        at = map_time(card["cause"] - rel0, keep)
+        at = map_time(card["cause"] - rel0, keep, skip_first)
         if at is not None:
             at = min(max(0.5, at), max(0.5, out_dur - 2.5))
             for a, b in sorted(busy):
@@ -682,7 +738,7 @@ def edit_layer(c: Candidate, keep: list[tuple], style, out_cap: float, skip_firs
                                          for a, m in extra["chat"]["msgs"]]
             busy.append((at, end))
     for q in c.quotes or []:
-        at = map_time(max(q["t"], rel0) - rel0, keep)
+        at = map_time(max(q["t"], rel0) - rel0, keep, skip_first)
         if at is None:
             continue
         at = min(max(0.8, at + 0.5), max(0.8, out_dur - 3.2))
@@ -756,14 +812,86 @@ def vary_style(style, job: dict, index: int):
     return dc_replace(style, caption=cap, replay=style.replay and v % 3 != 2)
 
 
-def reaction_overlay(hp: dict, impact: float | None, out_dur: float) -> list[dict]:
-    """A big reaction emoji (💀 😭 🔥 😳) that pops on the moment."""
+def kind_hook(job: dict, c: Candidate, kind: str, index: int) -> None:
+    """Replace a generic template hook ("THE ENDING THOUGH") with one that says what kind of
+    moment is coming ("Speed took the biggest L"). Hooks from viewers' comments, quotes and
+    a judge stay."""
+    if not kind or c.hook_src != "template":
+        return
+    name = judge.creator_name({"channel": (job.get("video") or {}).get("channel", "")})
+    used = {(cl.get("hook") or "").lower() for cl in job.get("clips", [])}
+    h = humor_lib.hook_for(kind, name, clip_variant(job, index), used)
+    if h:
+        c.hook, c.hook_src = h, "moment"
+
+
+def moment_labels(c: Candidate, extra: dict, keep: list[tuple], teaser_len: float,
+                  out_dur: float, flash: bool, context: str = "") -> list[dict]:
+    """Labels that tell the viewer what's going on: "10 SECONDS EARLIER" after the cold
+    open, what the stream is ("SPEED : IRL STREAM IN CHINA"), "WAIT FOR IT" in the
+    seconds before the moment."""
+    out: list[dict] = []
+    busy = [(lb["start"], lb["end"]) for lb in extra.get("labels", [])]
+    if extra.get("chat"):
+        busy.append((extra["chat"]["start"], extra["chat"]["end"]))
+
+    def free(a: float, b: float) -> bool:
+        return all(b <= x or a >= y for x, y in busy)
+    if c.teaser and teaser_len and out_dur > teaser_len + 4:
+        back = max(1, int(round(c.teaser[0] - c.start)))
+        a, b = teaser_len + 0.05, teaser_len + 1.7
+        if free(a, b):
+            out.append({"text": f"{back} seconds earlier...", "start": a, "end": b, "y": 0.3})
+            busy.append((a, b))
+    imp = extra.get("impact")
+    if context:
+        a = teaser_len + 1.8 if c.teaser else 0.3
+        b = min(a + 2.4, (imp - 2.4) if imp is not None else a + 2.4)
+        if b - a >= 1.5 and free(a, b):
+            out.append({"text": context, "start": round(a, 3), "end": round(b, 3), "y": 0.3})
+            busy.append((a, b))
+    if imp is not None:
+        a, b = imp - 2.3, imp - 0.15
+        lo = teaser_len + 1.8 if c.teaser else 1.2
+        if a >= lo and free(a, b):
+            out.append({"text": "Wait for it", "start": round(a, 3), "end": round(b, 3), "y": 0.3})
+    return out
+
+
+def stream_context(job: dict) -> str:
+    """'SPEED : IRL STREAM IN CHINA' - who and what, for viewers who land mid-scroll."""
+    v = job.get("video") or {}
+    topic = judge.short_topic(v.get("title", ""))
+    if not topic:
+        return ""
+    name = judge.creator_name({"channel": v.get("channel", "")})
+    return f"{name} : {topic}" if name and name.lower() not in topic.lower() else topic
+
+
+def action_marks(src: pathlib.Path, c: Candidate, rplan, extra: dict, keep: list[tuple],
+                 offset: float) -> list[dict]:
+    """Red circle + arrow on the action, on the frozen frame of the moment."""
+    imp = extra.get("impact")
+    if imp is None or rplan.layout not in ("crop", "blur_fit"):
+        return []
+    pt = annotate.motion_point(src, c.peak - offset, src_w=rplan.src_w, src_h=rplan.src_h)
+    pos = annotate.to_output(rplan, pt[0], pt[1], c.peak - c.start) if pt else None
+    if not pos:
+        return []
+    return [annotate.mark_overlay(pos, max(0.0, imp - 0.05), imp + fx_lib.FREEZE + 0.4)]
+
+
+def reaction_overlay(hp: dict, impact: float | None, out_dur: float,
+                     beside: bool = False) -> list[dict]:
+    """A big reaction emoji (💀 😭 🔥 😳) that pops on the moment, off to the side so it
+    doesn't hide the streamer's face (or the circled action when `beside`)."""
     png = emoji_png(hp.get("emoji") or "") if hp.get("emoji") else None
     if not png or impact is None or impact > out_dur - 1.0:
         return []
-    size = 300
+    size = 230 if beside else 260
+    x = int(config.OUT_W * 0.8) - size // 2
     return [{"png": str(png), "start": round(impact + 0.05, 3), "end": round(min(impact + 1.4, out_dur), 3),
-             "x": (config.OUT_W - size) // 2, "y": int(config.OUT_H * 0.2), "size": size}]
+             "x": x, "y": int(config.OUT_H * 0.27), "size": size}]
 
 
 def cue_tracks(hp: dict) -> list[dict]:
@@ -784,8 +912,10 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
         return render_beat_edit(job, src, offset, c, index, style)
     if style.hook_first and not c.teaser:
         cap = min(style.max_len, style.hard_cap or style.max_len)
-        vs, _ = video_span(src)
-        hook_first(c, words, min(style.min_len, cap), cap, lo=vs + offset)
+        vs, ve = video_span(src)
+        hook_first(c, words, min(style.min_len, cap), cap, lo=vs + offset,
+                   flash=style.hook_mode == "flash")
+        c.end = min(c.end, ve + offset - 0.05)
     dur = c.end - c.start
     ls, le = c.start - offset, c.end - offset            # times inside `src`
     scenes = detect_scenes(src, ls, le)
@@ -805,28 +935,44 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
             warns.append(rplan.note)
     rel = [{"w": w["w"], "s": w["s"] - c.start, "e": w["e"] - c.start}
            for w in words if c.start <= w["s"] < c.end - 0.05]
+    unclear = bool(rel) and not tr.reliable(rel, min_words=1)
+    trusted = not unclear
+    if unclear:
+        # Whisper turned speech it couldn't understand into fragments: no captions from it
+        log.info("Clip %d: speech unclear (%s), captions off", index + 1, tr.speech_quality(rel))
+        job.setdefault("warnings", []).append(
+            f"Clip {index + 1}: the speech isn't clear (another language or crowd noise), "
+            "so it has no captions; labels explain the moment instead")
+        style = dc_replace(style, captions=False, jump_cuts=False)
+        rel = []
 
     keep = [(0.0, dur)]
     if style.jump_cuts and len(rel) >= 4:
         keep = jump_cut_ranges(rel, dur, quiet_frames(src, ls, dur))
     teaser_len = 0.0
+    flash = bool(c.teaser) and c.end - c.start > c.teaser[1] - c.start + 0.5
     if c.teaser:                                  # hook-first: cold open, then rewind
         ta, tb = c.teaser[0] - c.start, c.teaser[1] - c.start
-        context = [(a, min(b, ta)) for a, b in keep if a < ta - 0.05]
+        # loop: the set-up stops where the clip opened | flash: it plays the moment in full
+        context = list(keep) if flash else [(a, min(b, ta)) for a, b in keep if a < ta - 0.05]
         keep = [(ta, tb)] + context
         teaser_len = tb - ta
     n_jump = len(keep) - 1 - (1 if c.teaser else 0)
     style = vary_style(style, job, index)
-    keep, extra = edit_layer(c, keep, style, style.hard_cap or (style.max_len + 6), False, c.start)
+    keep, extra = edit_layer(c, keep, style, style.hard_cap or (style.max_len + 6), flash, c.start)
     out_dur = sum((k[1] - k[0]) / (k[2] if len(k) > 2 and k[2] else 1.0) for k in keep)
-    hp = humor_layer(job, c, style, extra, keep, c.start, words, out_dur, index)
+    hp = humor_layer(job, c, style, extra, keep, c.start, words if trusted else [], out_dur, index)
+    kind_hook(job, c, hp["kind"], index)
+    extra["labels"] += moment_labels(c, extra, keep, teaser_len, out_dur, flash,
+                                     stream_context(job))
+    marks = action_marks(src, c, rplan, extra, keep, offset)
     if not rel and style.captions:
         warns = job.setdefault("warnings", [])
         warns.append(f"Clip {index + 1}: no speech found in this moment, so it has no captions "
                      "(check the log for a Whisper error)")
     mapped = []
     for w in rel:
-        s, e = map_time(w["s"], keep), map_time(min(w["e"], dur), keep)
+        s, e = map_time(w["s"], keep, flash), map_time(min(w["e"], dur), keep, flash)
         if s is not None:
             mapped.append({"w": w["w"], "s": s, "e": e if e is not None and e > s else s + 0.25})
     mapped.sort(key=lambda w: w["s"])
@@ -836,7 +982,7 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     punches: list[float] = []
     if seg.size:
         for k in np.argsort(seg)[::-1]:
-            t = map_time(float(k), keep)
+            t = map_time(float(k), keep, flash)
             if t is None or t < max(2.5, teaser_len + 0.5) or t > out_dur - 1:
                 continue
             if all(abs(t - p) > 6 for p in punches):
@@ -863,8 +1009,8 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     out = d / f"{stem}.mp4"
     # music cues replace the full bed: music only where the moment lands
     track = None if hp["cues"] else clip_track(job, c, style, index, " ".join(w["w"] for w in rel), curve)
-    overlays = overlays + reaction_overlay(hp, boom, out_dur)
-    payoff_at = map_time(c.peak - c.start, keep)
+    overlays = overlays + reaction_overlay(hp, boom, out_dur, beside=bool(marks))
+    payoff_at = map_time(c.peak - c.start, keep, flash)
     vo_info, vo_parts = make_voiceover(job, c, style, d, stem, out_dur, teaser_len, payoff_at)
     look = look_for_mood(style.look, track.mood if track else music_lib.choose_mood(
         "auto", " ".join(w["w"] for w in rel) + " " + (c.hook or ""), "", 0.0))
@@ -872,7 +1018,7 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
     render_clip(src, out, ls, le, rplan, style, ass_path, punches, boom,
                 keep=keep, overlays=overlays, bleeps=bleeps,
                 music=track.path if track else None, voiceover=vo_parts,
-                holds=extra["holds"], sfx_events=extra["sfx"], music_cues=hp["cues"])
+                holds=extra["holds"], sfx_events=extra["sfx"], music_cues=hp["cues"], marks=marks)
     thumbnail(out, (boom or out_dur / 2), d / f"{stem}.jpg")
 
     # exports: subtitles + upload text
@@ -887,7 +1033,10 @@ def render_candidate(job: dict, src: pathlib.Path, offset: float, c: Candidate,
                  "hook_first": bool(c.teaser),
                  "edit_fx": {"impact": extra["impact"], "replay": bool(extra["tags"]),
                              "quotes": len(extra["quotes"]), "chat_card": bool(extra["chat"]),
-                             "moment": hp["kind"], "sfx": [n for _, n in extra["sfx"]]},
+                             "moment": hp["kind"], "sfx": [n for _, n in extra["sfx"]],
+                             "labels": [lb["text"] for lb in extra["labels"]],
+                             "marked": bool(marks)},
+                 "captions_off": "speech unclear" if unclear else None,
                  "music": track.to_dict() if track else None, "music_cues": cue_tracks(hp),
                  "voiceover": vo_info,
                  "transcript": " ".join(w["w"] for w in rel)[:1200],

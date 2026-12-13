@@ -12,3 +12,7 @@ assets/sfx/*.wav
 # TTS voice models (see assets/voices/README.md)
 assets/voices/*
 !assets/voices/README.md
+
+# YouTube login cookies: never commit
+cookies.txt
+*cookies*.txt

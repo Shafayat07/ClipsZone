@@ -89,6 +89,20 @@ is available, but only if you choose it.
    reaction emoji and track, and the replay is skipped on some. Phonk edits alternate drift
    phonk and funk montagem tracks.
 
+   **Focused on the moment** (Streamer): when the stream has chat replay, the clip is
+   centred on the moment chat exploded: about 10 s of set-up, the moment, then the
+   reaction. It opens with a 2-second flash of the moment, then shows the build-up and
+   plays the moment in full. Labels explain what's going on: "9 seconds earlier...",
+   who and what the stream is ("IShowSpeed : irl stream in China"), and "Wait for it"
+   just before it lands. A generic hook is replaced with one that says what's coming
+   ("IShowSpeed took the biggest L 😭"). When the action happens in one spot (a static
+   camera or gameplay), a red circle and arrow point at it on the freeze frame.
+
+   **Unclear speech gets no captions.** Speech in another language or crowd noise makes
+   Whisper write nonsense fragments ("YO NE N CO"). ClipsZone checks how sure Whisper was
+   of each word, and when a clip's speech isn't clear it leaves the captions off, skips
+   the story edit, and lets the labels and chat card explain the moment instead.
+
    **Dark footage** (night IRL streams) is brightened automatically.
 
 5. **Review and tweak** in the browser: watch each clip with its score and why it was
@@ -324,7 +338,8 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 | `clipszone/beatedit.py` | skslayed beat-synced edits |
 | `clipszone/story.py` | story edits: picks the moments, chat card + label, transitions |
 | `clipszone/fx.py` | funny/hype layer: impact freeze, instant replay, viewer comment stickers |
-| `clipszone/humor.py` | comedy timing: moment kind, SFX + music-cue recipes, per-clip variety |
+| `clipszone/humor.py` | comedy timing: moment kind, SFX + music-cue recipes, moment hooks, per-clip variety |
+| `clipszone/annotate.py` | red circle + arrow on the action |
 | `clipszone/voiceover.py` | optional local TTS voiceover |
 | `clipszone/music.py` | music library: deterministic picks + licence credits |
 | `clipszone/musicgen.py` | ClipsZone's own copyright-free music, synthesised per mood |
@@ -338,10 +353,11 @@ reframe (YuNet faces → split / crop / blur-fit) → ASS karaoke captions
 python -m pytest
 ```
 
-The 104 tests (one is skipped unless the Kokoro voice model is installed) cover signal
+The 116 tests (one is skipped unless the Kokoro voice model is installed) cover signal
 parsing, clip selection, captions, emoji, censoring, jump cuts, chunked audio analysis,
 auto style, the built-in and Ollama judges, profiles and titles, music tracking, facecam
-detection, the edit effects, hook-first, voiceover, beat edits, story edits, the impact/replay/comment layer, comedy timing and variety, retries, the transcript
+detection, the edit effects, hook-first, voiceover, beat edits, story edits, the impact/replay/comment layer, comedy timing and variety, the speech-quality check,
+centring on the chat moment, labels and circles, retries, the transcript
 cache, resuming, the command line, and full end-to-end renders.
 
 ## Use it responsibly
