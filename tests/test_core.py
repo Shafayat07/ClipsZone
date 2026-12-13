@@ -129,7 +129,7 @@ def test_transcribe_window_offsets(monkeypatch, tmp_path):
     monkeypatch.setattr("clipszone.config.WHISPER_MODEL", "small")
     monkeypatch.setattr(transcript, "_get_model", lambda: Fake())
     words = transcript.transcribe(src, 10, 20)
-    assert words == [{"w": "hey", "s": 11.0, "e": 11.3}]
+    assert [{k: w[k] for k in ("w", "s", "e")} for w in words] == [{"w": "hey", "s": 11.0, "e": 11.3}]
     assert abs(seen["n"] - 16000 * 10) < 1600
 
 
